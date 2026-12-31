@@ -1,0 +1,12 @@
+/native/
+/models/
+/source/target/
+/Echo_DUB.exe
+*.part
+*.pdb
+*.obj
+*.lib
+*.zip
+*.log
+.DS_Store
+Thumbs.db

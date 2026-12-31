@@ -1,0 +1,32 @@
+[
+  {
+    "package": "rustc",
+    "target": "x86_64-unknown-linux-gnu",
+    "url": "https://static.rust-lang.org/dist/2025-03-18/rustc-1.85.1-x86_64-unknown-linux-gnu.tar.xz",
+    "sha256": "92a5c532b9e87912190128704e0d65825912e3b08a6ee9203c4068d6d1df62c4"
+  },
+  {
+    "package": "rust-std",
+    "target": "x86_64-unknown-linux-gnu",
+    "url": "https://static.rust-lang.org/dist/2025-03-18/rust-std-1.85.1-x86_64-unknown-linux-gnu.tar.xz",
+    "sha256": "0aaeffba85359503f874315cd08e0ae8490275d14b41470d36d4fa57fd085916"
+  },
+  {
+    "package": "cargo",
+    "target": "x86_64-unknown-linux-gnu",
+    "url": "https://static.rust-lang.org/dist/2025-03-18/cargo-1.85.1-x86_64-unknown-linux-gnu.tar.xz",
+    "sha256": "7373132c13e394755d15f01bda4374af59b4daef01b12a83cb3df3f3be38e289"
+  },
+  {
+    "package": "rust-std",
+    "target": "x86_64-pc-windows-gnu",
+    "url": "https://static.rust-lang.org/dist/2025-03-18/rust-std-1.85.1-x86_64-pc-windows-gnu.tar.xz",
+    "sha256": "ed4b5a41a7c992bb7c8e997f7669c1d0997f25d9ca41eb113d6d9dfb11ddecae"
+  },
+  {
+    "package": "rust-mingw",
+    "target": "x86_64-pc-windows-gnu",
+    "url": "https://static.rust-lang.org/dist/2025-03-18/rust-mingw-1.85.1-x86_64-pc-windows-gnu.tar.xz",
+    "sha256": "1fd0579d34ba9e8db2a832fb3a2f4ac9578facadf043b6d8a37be76c4ccb26bf"
+  }
+]
