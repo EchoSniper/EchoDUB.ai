@@ -2,15 +2,19 @@
 
 Echo_DUB plays local video on Windows 10 or 11 x64. It translates Japanese and Korean dialogue to English using Whisper or reads an English text subtitle track. The speaker reference comes from the current line of the original audio. Speech detection, translation and voice generation run on your PC. No microphone, subscription, API key or sign-in is required.
 
-## Windows 10 and 11
+## [Download Echo_DUB 2.0 for Windows x64](https://github.com/EchoSniper/EchoDUB.ai/archive/refs/heads/windows-v2.0.0.zip)
 
-The portable build is named **Echo_DUB-2.0-Rust-Windows-x64.zip**. It includes the Windows executables, native dependencies and both sample clips. The Windows interface and GPU paths still need on-device testing. See [test notes](Testing.md) for CPU performance and limitations.
+For Windows 10 and 11. The download is about 58 MB. It includes the player, native libraries and two synthetic video samples. No Python installation is needed.
 
-To build from a clone, first restore the native dependencies described in [the build guide](source/BUILD.md). Models are downloaded only when needed.
+1. Use the **Download Echo_DUB** link above and extract the GitHub ZIP to a new folder.
+2. Open the extracted folder and double-click **Unpack-Echo_DUB.cmd**. It joins the 14 bundled parts offline, verifies the [SHA-256 checksum](Echo_DUB-2.0-Rust-Windows-x64.zip.sha256) and extracts the original Windows ZIP. Alternatively, use 7-Zip to open the first .001 file in the parts folder.
+3. Open **Echo_DUB-2.0** and run **Echo_DUB.exe**. Keep the native folder beside it.
+
+The [Windows package branch](https://github.com/EchoSniper/EchoDUB.ai/tree/windows-v2.0.0) contains the download. The main branch contains the Rust source. To compile from a clone, see the [build guide](source/BUILD.md). The Windows interface and GPU paths still need on-device testing. See [test notes](Testing.md) for measured CPU performance and limitations.
 
 ## First run
 
-Extract all files into a new folder. Run **Echo_DUB.exe**. The player is unsigned. Keep the included native directory in place. A modern AVX2-capable processor, working audio output, current graphics driver and about 2 GB of free disk space are recommended. Allow room for the ZIP, the extracted player and the models. The native engines need the Microsoft Visual C++ x64 runtime. If the player reports a DLL load failure, check the extracted files and use [Microsoft’s x64 redistributable](https://aka.ms/vc14/vc_redist.x64.exe) to install or repair that runtime.
+The player is unsigned. A modern AVX2-capable processor, working audio output, current graphics driver and about 2 GB of free disk space are recommended. Allow room for the ZIP, the extracted player and the models. The native engines need the Microsoft Visual C++ x64 runtime. If the player reports a DLL load failure, check the extracted files and use [Microsoft’s x64 redistributable](https://aka.ms/vc14/vc_redist.x64.exe) to install or repair that runtime.
 
 1. Open a local video, drag it onto the window or choose one of the two synthetic samples.
 2. Choose the desired original audio track. The player looks for Japanese or Korean track tags. Set the language manually if the track is unlabelled.
