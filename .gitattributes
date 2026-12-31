@@ -1,6 +1,2 @@
-* text=auto
-*.rs text eol=lf
-*.cmd text eol=crlf
-*.sh text eol=lf
-*.ico binary
-*.mkv binary
+parts/* binary
+*.cmd -text
