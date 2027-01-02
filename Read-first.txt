@@ -1,0 +1,27 @@
+Echo's Dub Lab 2.4.0 | Offline update for 2.2, 2.2.1 and 2.3.0
+
+1. Close Echo, any active renders and any open checks.
+2. Extract this ZIP to a separate folder and run Update Echo's Dub Lab.exe.
+3. Select the existing Echo's Dub Lab.exe and confirm its folder.
+4. Open your usual player. Choose Review / render, then Render / resume
+   with word checks. Open finished audio checks to see any warnings.
+
+Keep this updater separate from your player. No R&D files are needed.
+No setup or new model download is needed for a working 2.2, 2.2.1 or 2.3.0 install.
+This offline updater only accepts the original player and engine together.
+Use the full 2.4.0 Windows package for another build or a fresh installation.
+
+The updater saves files it replaces under Echo-backup-...\Before in the
+player folder. This includes customized source and bundled sample files
+with matching paths. Keep that backup until you have checked the result.
+Your models, CUDA files, settings, logs and jobs remain in place.
+An unfinished export from an older build starts over on the next render.
+Keep copies of previous finished exports you wish to retain.
+
+In 2.4, English.srt and the captions in English.mkv follow the measured
+voice. Review / render also offers the final mix transcript and a list
+of unclear timestamps. The original video stays untouched.
+
+See What-changed-2.4.txt and Testing.md in the updated folder. The updated
+source, build instructions and licenses are there too. These Windows builds
+are unsigned. The publisher cannot be verified by Windows.
