@@ -94,5 +94,53 @@
     "url": "https://raw.githubusercontent.com/snakers4/silero-vad/v5.1.2/src/silero_vad/data/silero_vad.onnx",
     "size": 2327524,
     "sha256": "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f"
+  },
+  {
+    "file": "spleeter_fast.fp16.onnx",
+    "url": "https://huggingface.co/jenila-ai/spleeter-fast-onnx/resolve/1f5fac405861eefa52060e68efd9eeaede88644a/spleeter_fast.fp16.onnx",
+    "size": 78847500,
+    "sha256": "1d1a87a87bb81047ec993f5073a809d127e868e6e2f9d14e6f43e5d840dccd99"
+  },
+  {
+    "file": "voxceleb_resnet34.onnx",
+    "url": "https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34/resolve/ff1ac5bca8ef11e90662b879aa923979e0bd277b/voxceleb_resnet34.onnx",
+    "size": 26534127,
+    "sha256": "9fea6516d7ad6bf0a76c7689f5a49b65d330fad6dde96c91bb4435ffbfe056a1"
+  },
+  {
+    "file": "tone_converter.onnx",
+    "url": "https://huggingface.co/Miyauel/openvoice-v2-onnx/resolve/c09fab220395c805cd5f4c785e2716a0d7243995/tone_converter.onnx",
+    "size": 128054712,
+    "sha256": "8d03607f8657844f42fed754a2b1488313acf3a33af071ce2413c53f79bf5f6f"
+  },
+  {
+    "file": "tone_encoder.onnx",
+    "url": "https://huggingface.co/Miyauel/openvoice-v2-onnx/resolve/c09fab220395c805cd5f4c785e2716a0d7243995/tone_encoder.onnx",
+    "size": 3258308,
+    "sha256": "48792fdb95ee11599bdf4d3651373a049f2663ee53596027527ffcc6ba3e030f"
+  },
+  {
+    "file": "kitten_tts_nano_v0_8.onnx",
+    "url": "https://huggingface.co/KittenML/kitten-tts-nano-0.8-fp32/resolve/e73cfb095bd949c786ccdcf3b8ab04eb36c47442/kitten_tts_nano_v0_8.onnx",
+    "size": 56767095,
+    "sha256": "320564d2615f235de972ca27a7f39551c94185cfa24ca85b07a29084135f1e5e"
+  },
+  {
+    "file": "voices.npz",
+    "url": "https://huggingface.co/KittenML/kitten-tts-nano-0.8-fp32/resolve/e73cfb095bd949c786ccdcf3b8ab04eb36c47442/voices.npz",
+    "size": 3278902,
+    "sha256": "8aa7cee235abb0739cb51e6559685f65a4dacd95568833d05699b1633f519b3f"
+  },
+  {
+    "file": "ggml-large-v3-q5_0.bin",
+    "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-q5_0.bin",
+    "size": 1081140203,
+    "sha256": "d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1"
+  },
+  {
+    "file": "ggml-medium-q5_0.bin",
+    "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-medium-q5_0.bin",
+    "size": 539212467,
+    "sha256": "19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f"
   }
 ]

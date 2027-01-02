@@ -1,11 +1,19 @@
 @echo off
 setlocal
-cd /d "%~dp0"
-echo Echo_DUB 2.0 - Japanese speech, GPU translation and CPU voice
-echo This uses the included sample and can download missing AI files.
-echo The test runs once. The selected devices appear in the ready message.
-echo.
-"native\EchoEngine.exe" --self-test --gpu
-if errorlevel 1 echo Test failed. See the details above. For a voice-only check run Check-voice.cmd.
-echo.
+cd /d "%~dp0" || exit /b 1
+title Echo's Dub Lab - System check
+set "QUALITY="
+if exist "models\ggml-medium-q5_0.bin" set "QUALITY=--medium"
+if exist "native\cuda\installed.json" (
+ echo Testing the installed NVIDIA CUDA package
+ "native\EchoEngine.exe" --system-check %QUALITY% --cuda
+) else (
+ echo Testing CPU mode. Use System check in the player to test other devices.
+ "native\EchoEngine.exe" --system-check %QUALITY%
+)
+if errorlevel 1 (
+ echo Check failed. Inspect logs\last-error.txt, logs\errors.jsonl and logs\native.log.
+ pause
+ exit /b 1
+)
 pause

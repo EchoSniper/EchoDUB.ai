@@ -1,15 +1,15 @@
 use super::*;
 use std::collections::HashMap;
 use Act::*;
-const BG: u32 = 0x14191f;
-const STAGE: u32 = 0x0a0e13;
-const WHITE: u32 = 0xf2f6f7;
-const MUTED: u32 = 0xabb8c3;
-const MINT: u32 = 0x85efcd;
-const BUTTON: u32 = 0x252e38;
-const HOVER: u32 = 0x354451;
-const ERROR: u32 = 0xffb69d;
-const DARK: u32 = 0x10251f;
+const BG: u32 = 0x11152b;
+const STAGE: u32 = 0x090c1d;
+const WHITE: u32 = 0xf6f6ff;
+const MUTED: u32 = 0xb0badb;
+const ACCENT: u32 = 0xafa2ff;
+const BUTTON: u32 = 0x222944;
+const HOVER: u32 = 0x343b66;
+const ERROR: u32 = 0xffa8ba;
+const DARK: u32 = 0x10102b;
 const CENTER: u32 = DT_CENTER;
 const LEFT: u32 = DT_LEFT;
 fn rgb(v: u32) -> u32 {
@@ -180,8 +180,8 @@ impl App {
         self.zones.push(Zone(r, a));
         let hot = self.hover == Some(a);
         let bg = match (selected, hot) {
-            (true, true) => 0xb2f8e0,
-            (true, false) => MINT,
+            (true, true) => 0xc7bcff,
+            (true, false) => ACCENT,
             (false, true) => HOVER,
             (false, false) => BUTTON,
         };
@@ -233,12 +233,12 @@ impl App {
         let v = (f.clamp(0., 1.) * w as f64) as i32;
         let width = ((f + extra).clamp(0., 1.) * w as f64) as i32;
         self.zones.push(Zone(rect(x, y - 9, w, 19), a));
-        self.surface.fill(rect(x, y - 2, w, 5), 0x3b4651, 2);
+        self.surface.fill(rect(x, y - 2, w, 5), 0x363f68, 2);
         if width > v {
             self.surface
-                .fill(rect(x + v, y - 2, width - v, 5), 0x438e7c, 2)
+                .fill(rect(x + v, y - 2, width - v, 5), 0x5067ce, 2)
         }
-        self.surface.fill(rect(x, y - 2, v, 5), MINT, 2);
+        self.surface.fill(rect(x, y - 2, v, 5), ACCENT, 2);
         let radius = if self.hover == Some(a) { 7 } else { 5 };
         self.surface.fill(
             rect(x + v - radius, y - radius, radius * 2, radius * 2),
@@ -270,11 +270,19 @@ impl App {
                 self.surface.fill(
                     rect(x - 2, cy - 74 - level / 2, 4, level),
                     if i < 6 {
-                        0x449c84
+                        if sign < 0 {
+                            0x68a4ff
+                        } else {
+                            0xb08bff
+                        }
                     } else if i < 13 {
-                        0x285c53
+                        if sign < 0 {
+                            0x395dab
+                        } else {
+                            0x654bb3
+                        }
                     } else {
-                        0x193830
+                        0x29305e
                     },
                     2,
                 )
@@ -314,7 +322,7 @@ impl App {
                 name,
                 14,
                 600,
-                if self.hover == Some(a) { WHITE } else { MINT },
+                if self.hover == Some(a) { WHITE } else { ACCENT },
                 CENTER,
             )
         }
@@ -330,13 +338,39 @@ impl App {
         if !full {
             self.surface.icon(self.icon, 21, 15, 30);
             self.surface
-                .label(rect(61, 0, 128, 59), "Echo_DUB", 21, 700, WHITE, LEFT);
+                .label(rect(61, 0, 168, 59), "Echo's Dub Lab", 21, 700, WHITE, LEFT);
             if let Some(info) = &self.info {
                 let file = info.path.file_name().unwrap_or_default().to_string_lossy();
-                self.surface.fill(rect(188, 20, 1, 20), 0x37404a, 0);
-                self.surface
-                    .label(rect(207, 0, w - 490, 60), &file, 15, 400, MUTED, LEFT)
+                self.surface.fill(rect(226, 20, 1, 20), 0x394265, 0);
+                self.surface.label(
+                    rect(242, 0, (w - 935).max(0), 60),
+                    &file,
+                    15,
+                    400,
+                    MUTED,
+                    LEFT,
+                )
             }
+            for k in 0..64 {
+                let c = ((62 + 95 * k / 63) << 16) | ((134 - 55 * k / 63) << 8) | 250;
+                self.surface.fill(
+                    rect(w * k / 64, 58, w * (k + 1) / 64 - w * k / 64, 2),
+                    c as u32,
+                    0,
+                );
+            }
+            self.button(rect(w - 676, 13, 130, 34), Tools, "Review / render", false);
+            self.button(rect(w - 536, 13, 118, 34), Check, "System check", false);
+            self.button(
+                rect(w - 408, 13, 133, 34),
+                VoiceMode,
+                if self.direct {
+                    "Direct match"
+                } else {
+                    "English first"
+                },
+                false,
+            );
             self.button(rect(w - 265, 13, 38, 34), Help, "?", false);
             self.button(rect(w - 218, 13, 78, 34), Files, "AI files", false);
             self.button(
@@ -359,8 +393,7 @@ impl App {
                 if let Some(c) = self
                     .dub
                     .as_ref()
-                    .and_then(|d| d.timeline.line(self.position as u64))
-                    .and_then(|v| v[2].as_str())
+                    .and_then(|d| d.timeline.captions(self.position as u64))
                 {
                     let sz = (w / 51).clamp(19, 36);
                     let rh = sz * 3;
@@ -370,14 +403,15 @@ impl App {
                     sh.top += 2;
                     sh.right += 2;
                     sh.bottom += 2;
-                    self.surface.label(sh, c, sz, 700, 0, CENTER | DT_WORDBREAK);
                     self.surface
-                        .label(r, c, sz, 700, WHITE, CENTER | DT_WORDBREAK)
+                        .label(sh, &c, sz, 700, 0, CENTER | DT_WORDBREAK);
+                    self.surface
+                        .label(r, &c, sz, 700, WHITE, CENTER | DT_WORDBREAK)
                 }
             }
             if self.waiting && self.playing {
                 let r = rect(w / 2 - 138, top + 20, 276, 35);
-                self.surface.fill(r, 0x162924, 9);
+                self.surface.fill(r, 0x262451, 9);
                 self.surface.label(
                     r,
                     if self.dub.is_some() {
@@ -387,7 +421,7 @@ impl App {
                     },
                     15,
                     600,
-                    MINT,
+                    ACCENT,
                     CENTER,
                 );
             }
@@ -410,7 +444,7 @@ impl App {
         let accent = if failed {
             ERROR
         } else if active {
-            MINT
+            ACCENT
         } else {
             MUTED
         };
@@ -427,7 +461,13 @@ impl App {
             self.button(rect(w - 112, y + 6, 91, 29), Details, "Details", false)
         } else {
             let rhs = if active {
-                if !self.devices.is_empty() {
+                if !self.cpu_models.is_empty() {
+                    format!(
+                        "CPU · {}    /    CUDA requested for others    ·    {:.1} s ahead",
+                        self.cpu_models.join(", "),
+                        ahead as f64 / 1000.
+                    )
+                } else if !self.devices.is_empty() {
                     format!(
                         "{}    ·    {:.1} s ahead",
                         self.devices,
@@ -473,27 +513,31 @@ impl App {
             WHITE,
             LEFT,
         );
-        self.surface.label(
-            rect(w - 492, cy, 79, 36),
-            "Volume",
-            14,
-            400,
-            MUTED,
-            DT_RIGHT,
-        );
-        self.bar(w - 399, cy + 18, 94, self.volume, 0., Volume);
-        self.surface.label(
-            rect(w - 301, cy, 97, 36),
-            &format!("Mix  {}%", (self.mix * 100.).round()),
-            14,
-            400,
-            MUTED,
-            DT_RIGHT,
-        );
-        self.bar(w - 190, cy + 18, 76, self.mix, 0., Mix);
+        let span = (w - 510).clamp(332, 548) / 4;
+        for (i, (name, level, act)) in [
+            ("Master", self.volume, Volume),
+            ("Background", self.bg, Background),
+            ("Original", self.mix, Mix),
+            ("Dub", self.dublevel, DubLevel),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let x = w - 105 - (4 - i as i32) * span;
+            let label = if span < 110 && i == 1 { "BG" } else { name };
+            self.surface.label(
+                rect(x, cy - 4, span - 2, 20),
+                &format!("{label} {:.0}%", level * 100.),
+                12,
+                500,
+                MUTED,
+                CENTER,
+            );
+            self.bar(x + 10, cy + 26, span - 20, level, 0., act);
+        }
         self.button(rect(w - 97, cy, 36, 36), Captions, "CC", self.cc);
         self.button(rect(w - 54, cy, 34, 36), Full, "⇱", false);
-        self.surface.fill(rect(21, h - 86, w - 42, 1), 0x2c343d, 0);
+        self.surface.fill(rect(21, h - 86, w - 42, 1), 0x32395d, 0);
         let row = h - 76;
         let col = (w - 42 - 4 * 10 - 182) / 4;
         let audio = self
@@ -503,11 +547,17 @@ impl App {
             .cloned()
             .unwrap_or_else(|| "Default".into());
         let source = if !self.external.is_empty() {
-            "External subtitles".to_owned()
+            Path::new(&self.external)
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        } else if self.sub == -2 {
+            "On-screen English".into()
         } else if self.sub >= 0 {
             format!("Subtitles  {}", self.sub + 1)
         } else {
-            "Translate speech".into()
+            ["Speech · Small", "Speech · Medium", "Speech · Large V3"][self.quality].into()
         };
         self.setting(21, row, col, "Audio track", &audio, Audio);
         self.setting(

@@ -320,7 +320,10 @@ impl SentencePieceModel {
             let mblen = char_len_at(normalized, starts_at);
             let mut has_single_node = false;
             let suffix = &normalized[starts_at..];
-            if let Some(ids) = suffix.as_bytes().first().and_then(|b|self.by_first_byte.get(b))
+            if let Some(ids) = suffix
+                .as_bytes()
+                .first()
+                .and_then(|b| self.by_first_byte.get(b))
             {
                 for &id in ids {
                     if self.is_unused(id) {

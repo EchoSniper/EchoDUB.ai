@@ -1,0 +1,13 @@
+Echo's Dub Lab 2.4.0
+6 cues. 5/5 voiced scripts matched in the finished mix. 0 missing or muted. 3 cues to review. 0 coverage warnings.
+
+00:00:04,971 – 00:00:06,541    recovered    match
+  The weather is great today.  Repeated recording matched the subtitle at 1804025 ms. Check this recovery.
+00:30:00,000 – 00:30:01,500    unclear_only    marker only
+  [unclear]  Unclear speech. No words sent to the voice model.
+00:59:55,035 – 00:59:57,165    unclear    match
+  It is a [unclear] nice day.  Unclear words left out of the voice
+
+Unclear subtitle intervals
+00:30:00,000 – 00:30:01,500    [unclear]
+00:59:55,000 – 00:59:57,800    It is a [unclear] nice day.

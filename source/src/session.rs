@@ -30,7 +30,16 @@ fn decode(line: &[u8], reader: &mut impl Read) -> Result<Packet, String> {
         reader
             .read_exact(&mut pcm)
             .map_err(|_| "Incomplete audio from the dubbing engine.")?;
-        Ok(Packet::Audio(Block::parse(&body, pcm)?))
+        let mut block = Block::parse(&body, pcm)?;
+        let n = (block.end - block.start) * 192;
+        if body["stem_bytes"].as_u64() != Some(n) {
+            return Err("Mismatched vocal stem length".into());
+        }
+        block.stem.resize(n as usize, 0);
+        reader
+            .read_exact(&mut block.stem)
+            .map_err(|_| "Incomplete vocal stem")?;
+        Ok(Packet::Audio(block))
     } else {
         Ok(Packet::Event(body))
     }
@@ -46,10 +55,16 @@ impl Worker {
         let mut cmd = Command::new(std::env::current_exe().map_err(crate::msg)?);
         #[cfg(windows)]
         let mut cmd = Command::new(crate::root().join("native/EchoEngine.exe"));
-        cmd.arg("--worker")
+        let errors = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(crate::root().join("logs/native.log"))
+            .map_err(crate::msg)?;
+        cmd.current_dir(crate::root())
+            .arg("--worker")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(Stdio::from(errors));
         #[cfg(windows)]
         cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
         let mut child = cmd
@@ -193,8 +208,8 @@ impl Session {
         self.voice_gpu = config["options"]["voice_gpu"] == true;
         self.duration = config["options"]["duration"].as_u64().unwrap_or(0);
         self.log.push(format!(
-            "Echo_DUB 2.0 | Rust | automatic restarts 0\nGPU requested for speech={} voice={}",
-            self.gpu, self.voice_gpu
+            "Echo's Dub Lab 2.4.0 | Rust | automatic restarts 0\nGPU requested for speech={} voice={} CUDA={}",
+            self.gpu, self.voice_gpu,config["options"]["cuda"]==true
         ));
         self.phase("boot", "Opening the local engine");
         let launch = || {
@@ -216,7 +231,7 @@ impl Session {
             "boot" | "native" | "speech" | "detector" | "voice" | "translate" | "synthesize"
             | "voice_context" | "voice_decoder" | "voice_sampler" | "voice_encoder"
             | "voice_output" | "voice_text" | "download" | "validate" | "read" | "idle"
-            | "starting" | "ready" | "prepare" => name,
+            | "device" | "ocr" | "starting" | "ready" | "prepare" => name,
             _ => "prepare",
         };
         self.status = label.to_owned();
@@ -256,6 +271,10 @@ impl Session {
         if self.state == State::Failed {
             return;
         }
+        crate::diagnostic::record(
+            "failure",
+            &format!("{} / {} / {reason} / {message}", self.stage, self.status),
+        );
         self.state = State::Failed;
         self.worker.take();
         self.deadline = 0;
@@ -265,6 +284,13 @@ impl Session {
             self.stage,
             reason
         ));
+        let logs = crate::root().join("logs");
+        let _ = std::fs::create_dir_all(&logs).and_then(|_| {
+            std::fs::write(
+                logs.join("last-error.txt"),
+                format!("{message}\n\n{}", self.log.join("\n")),
+            )
+        });
         self.needs_notice = Some(
             json!({"event":"error","text":message,"step":self.stage,"report":self.log.join("\n")}),
         );
@@ -289,14 +315,25 @@ impl Session {
             Packet::Event(v) => {
                 let text = v["text"].as_str().unwrap_or("");
                 match v["event"].as_str().unwrap_or("") {
+                    "checkpoint" => {}
                     "ready" => {
+                        self.log.push(format!(
+                            "Devices in use: speech={} voice={}",
+                            v["device"].as_str().unwrap_or("?"),
+                            v["voice"].as_str().unwrap_or("?")
+                        ));
                         if self.state == State::Starting {
                             self.state = State::Ready;
                             self.phase("ready", "Ready")
                         }
                         // Device changes can also arrive during an outstanding request.
                     }
-                    "status" => self.phase(v["stage"].as_str().unwrap_or("prepare"), text),
+                    "status" => {
+                        if let Some(name) = v["cpu_model"].as_str() {
+                            self.log.push(format!("CPU / {name} / {text}"));
+                        }
+                        self.phase(v["stage"].as_str().unwrap_or("prepare"), text)
+                    }
                     "download" => self.phase(
                         if text.contains("Downloading") {
                             "download"
@@ -306,7 +343,7 @@ impl Session {
                         text,
                     ),
                     "error" => {
-                        self.fail(text, "engine error");
+                        self.fail(text, text);
                         return Ok(self.needs_notice.take());
                     }
                     _ => return Err("Unknown message from the engine.".into()),
@@ -411,7 +448,7 @@ mod tests {
 fn packet_bounds() {
     let mut short = &[0u8; 95][..];
     assert!(decode(
-        br#"{"event":"block","start":0,"end":1,"cues":[],"bytes":96}"#,
+        br#"{"event":"block","start":0,"end":1,"cues":[],"bytes":96,"stem_bytes":192}"#,
         &mut short
     )
     .is_err());
@@ -420,10 +457,10 @@ fn packet_bounds() {
         &mut short
     )
     .is_err());
-    let mut bytes = &[0u8; 96][..];
+    let mut bytes = &[0u8; 288][..];
     assert!(matches!(
         decode(
-            br#"{"event":"block","start":0,"end":1,"cues":[],"bytes":96}"#,
+            br#"{"event":"block","start":0,"end":1,"cues":[],"bytes":96,"stem_bytes":192}"#,
             &mut bytes
         ),
         Ok(Packet::Audio(_))

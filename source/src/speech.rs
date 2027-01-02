@@ -5,6 +5,19 @@ use super::*;
 use std::ffi::{c_char, c_void, CStr, CString};
 
 type Ptr = *mut c_void;
+static BACKEND: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+unsafe extern "C" fn native_log(_: i32, text: *const c_char, _: Ptr) {
+    if text.is_null() {
+        return;
+    }
+    let s = CStr::from_ptr(text).to_string_lossy();
+    let _ = io::stderr().write_all(s.as_bytes());
+    if s.contains("whisper_backend_init_gpu:") {
+        if let Ok(mut record) = BACKEND.lock() {
+            *record = s.trim().to_owned();
+        }
+    }
+}
 type Str = *const c_char;
 #[repr(C)]
 struct Context {
@@ -87,6 +100,8 @@ pub struct Api {
     buffer: unsafe extern "C" fn(*const u8, usize, Context) -> Ptr,
     params: unsafe extern "C" fn(i32) -> Full,
     run: unsafe extern "C" fn(Ptr, Full, *const f32, i32) -> i32,
+    detected: unsafe extern "C" fn(Ptr) -> i32,
+    code: unsafe extern "C" fn(i32) -> Str,
     count: unsafe extern "C" fn(Ptr) -> i32,
     begin: unsafe extern "C" fn(Ptr, i32) -> i64,
     end: unsafe extern "C" fn(Ptr, i32) -> i64,
@@ -106,8 +121,12 @@ impl Drop for Speech {
     }
 }
 #[cfg(windows)]
-fn vulkan() -> Res<(Library, i32, String)> {
-    let dir = root().join("native/vulkan");
+fn accelerator(cuda: bool) -> Res<(Library, i32, String)> {
+    let dir = if cuda {
+        cuda::dir()
+    } else {
+        root().join("native/vulkan")
+    };
     let lib = library(dir.join("whisper.dll"))?;
     let reg = library(dir.join("ggml-whisper.dll"))?;
     let base = library(dir.join("ggml-base-whisper.dll"))?;
@@ -142,28 +161,39 @@ fn vulkan() -> Res<(Library, i32, String)> {
             );
             if chosen.0 < 0 || score > best {
                 best = score;
-                chosen = (index, format!("{name} · Vulkan"))
+                chosen = (
+                    index,
+                    format!("{name} · {}", if cuda { "CUDA" } else { "Vulkan" }),
+                );
+                if cuda && score.0 {
+                    break;
+                }
             }
             index += 1;
         }
     }
-    if chosen.0 < 0 {
-        return Err("No compatible Vulkan GPU.".into());
+    if chosen.0 < 0 || (cuda && !best.0) {
+        return Err(format!(
+            "No compatible {} GPU.",
+            if cuda { "NVIDIA CUDA" } else { "Vulkan" }
+        ));
     }
     Ok((lib, chosen.0, chosen.1))
 }
 impl Speech {
-    pub fn load(path: &Path, gpu: bool) -> Res<Self> {
+    pub fn load(path: &Path, gpu: bool, cuda: bool) -> Res<Self> {
         status(
             "speech",
-            if gpu {
+            if cuda {
+                "Checking NVIDIA CUDA translation"
+            } else if gpu {
                 "Checking NVIDIA and Vulkan devices"
             } else {
                 "Opening CPU translation"
             },
         );
         #[cfg(windows)]
-        let (lib, device, label) = match gpu.then(vulkan).and_then(Result::ok) {
+        let (lib, device, label) = match (gpu || cuda).then(|| accelerator(cuda)).transpose()? {
             Some(v) => v,
             None => (
                 library(root().join("native/cpu/whisper.dll"))?,
@@ -173,6 +203,10 @@ impl Speech {
         };
         #[cfg(not(windows))]
         let (lib, device, label) = (library("libwhisper.so")?, -1i32, "CPU".to_owned());
+        #[cfg(not(windows))]
+        if gpu || cuda {
+            return Err("GPU translation unavailable on this platform".into());
+        }
         let filename = CString::new(path.to_string_lossy().as_bytes()).map_err(msg)?;
         status("speech", &format!("Loading Whisper · {label}"));
         unsafe {
@@ -184,6 +218,8 @@ impl Speech {
                 params: sym(&lib, c"whisper_full_default_params")?,
                 run: sym(&lib, c"whisper_full")?,
                 count: sym(&lib, c"whisper_full_n_segments")?,
+                detected: sym(&lib, c"whisper_full_lang_id")?,
+                code: sym(&lib, c"whisper_lang_str")?,
                 begin: sym(&lib, c"whisper_full_get_segment_t0")?,
                 end: sym(&lib, c"whisper_full_get_segment_t1")?,
                 text: sym(&lib, c"whisper_full_get_segment_text")?,
@@ -196,6 +232,9 @@ impl Speech {
             {
                 return Err("Whisper library version mismatch.".into());
             }
+            let set: unsafe extern "C" fn(unsafe extern "C" fn(i32, *const c_char, Ptr), Ptr) =
+                sym(&lib, c"whisper_log_set")?;
+            set(native_log, std::ptr::null_mut());
             let mut c = (api.context)();
             c.gpu = (device >= 0) as u8;
             c.device = device.max(0);
@@ -211,6 +250,17 @@ impl Speech {
                     "Whisper could not initialize on {label}. Try CPU mode."
                 ));
             }
+            let report = BACKEND.lock().map(|v| v.clone()).unwrap_or_default();
+            if device >= 0
+                && (!report.contains("using ")
+                    || !report
+                        .to_ascii_lowercase()
+                        .contains(if cuda { "cuda" } else { "vulkan" }))
+            {
+                (api.free)(ctx);
+                return Err(format!("Whisper did not confirm the requested GPU {label}. {report} See logs/native.log."));
+            }
+            diagnostic::record("device", &format!("Whisper {label}. {report}"));
             Ok(Self {
                 ctx,
                 api,
@@ -219,7 +269,44 @@ impl Speech {
             })
         }
     }
-    pub fn translate(&mut self, audio: &[f32], language: i32) -> Res<Vec<(usize, usize, String)>> {
+    pub fn detected(&self) -> Option<i32> {
+        unsafe {
+            let id = (self.api.detected)(self.ctx);
+            if id < 0 {
+                return None;
+            }
+            let code = (self.api.code)(id);
+            if code.is_null() {
+                return None;
+            }
+            match CStr::from_ptr(code).to_bytes() {
+                b"ja" => Some(1),
+                b"ko" => Some(2),
+                _ => None,
+            }
+        }
+    }
+    // Read the isolated English take with no supplied text or previous context.
+    pub fn readback(&mut self, audio: &[f32]) -> Res<String> {
+        let mut x = vec![0f32; 4000];
+        let mono = media::pcm16k(audio);
+        let gain = (0.72 / voice::peak(&mono).max(0.001)).min(20.);
+        x.extend(mono.iter().map(|s| gain * s));
+        x.resize((x.len() + 12800).max(40000), 0.);
+        let words = self.translate(&x, 3, "", false)?;
+        Ok(words
+            .iter()
+            .map(|v| v.2.as_str())
+            .collect::<Vec<_>>()
+            .join(" "))
+    }
+    pub fn translate(
+        &mut self,
+        audio: &[f32],
+        language: i32,
+        hint: &str,
+        full: bool,
+    ) -> Res<Vec<(usize, usize, String)>> {
         let s = self;
         let samples = audio.as_ptr();
         let len = audio.len() as i32;
@@ -232,7 +319,20 @@ impl Speech {
             p.threads = std::thread::available_parallelism()
                 .map(|n| n.get().saturating_sub(1).clamp(1, 6) as i32)
                 .unwrap_or(2);
-            p.translate = 1;
+            p.translate = u8::from(language != 3);
+            if language == 3 {
+                p.one = 1;
+                p.no_ts = 1;
+            }
+            // Use full context on retry. Source-language subtitles supply a
+            // transcription hint as well as the exact time range.
+            if !full {
+                p.audio_context = (len / 320 + 128).clamp(512, 1500);
+            }
+            let prompt = CString::new(hint).map_err(msg)?;
+            if !hint.is_empty() && !full {
+                p.prompt = prompt.as_ptr();
+            }
             p.no_context = 1;
             p.non_speech = 1;
             p.print = [0; 4];
@@ -241,6 +341,7 @@ impl Speech {
             p.language = match language {
                 1 => c"ja",
                 2 => c"ko",
+                3 => c"en",
                 _ => c"auto",
             }
             .as_ptr();

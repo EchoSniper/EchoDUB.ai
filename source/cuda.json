@@ -1,0 +1,65 @@
+[
+  {
+    "name": "nvidia_cufft_cu12-11.3.0.4-py3-none-win_amd64.whl",
+    "sha256": "6048ebddfb90d09d2707efb1fd78d4e3a77cb3ae4dc60e19aab6be0ece2ae464",
+    "url": "https://files.pythonhosted.org/packages/b4/38/36fd800cec8f6e89b7c1576edaaf8076e69ec631644cdbc1b5f2e2b5a9df/nvidia_cufft_cu12-11.3.0.4-py3-none-win_amd64.whl",
+    "kind": "bin",
+    "size": 199356881
+  },
+  {
+    "name": "nvidia_cublas_cu12-12.6.4.1-py3-none-win_amd64.whl",
+    "sha256": "9e4fa264f4d8a4eb0cdbd34beadc029f453b3bafae02401e999cf3d5a5af75f8",
+    "url": "https://files.pythonhosted.org/packages/84/f7/985e9bdbe3e0ac9298fcc8cfa51a392862a46a0ffaccbbd56939b62a9c83/nvidia_cublas_cu12-12.6.4.1-py3-none-win_amd64.whl",
+    "kind": "bin",
+    "size": 434535301
+  },
+  {
+    "name": "nvidia_cuda_runtime_cu12-12.6.77-py3-none-win_amd64.whl",
+    "sha256": "86c58044c824bf3c173c49a2dbc7a6c8b53cb4e4dca50068be0bf64e9dab3f7f",
+    "url": "https://files.pythonhosted.org/packages/fa/76/4c80fa138333cc975743fd0687a745fccb30d167f906f13c1c7f9a85e5ea/nvidia_cuda_runtime_cu12-12.6.77-py3-none-win_amd64.whl",
+    "kind": "bin",
+    "size": 891773
+  },
+  {
+    "name": "nvidia_cuda_nvrtc_cu12-12.6.85-py3-none-win_amd64.whl",
+    "sha256": "a419e2c95e75b88b602f8bb66f82a6c5651e8475a509841c958486b1b71510bf",
+    "url": "https://files.pythonhosted.org/packages/0c/f7/472414aee887d626373d0b2140a59ac4308e3eaed815060e5410fc83305a/nvidia_cuda_nvrtc_cu12-12.6.85-py3-none-win_amd64.whl",
+    "kind": "bin",
+    "size": 39026436
+  },
+  {
+    "name": "nvidia_cudnn_cu12-9.6.0.74-py3-none-win_amd64.whl",
+    "sha256": "6a6466301b5ab1f0d8e62b14cdd02a714158f32f70ee99892218bec661e76595",
+    "url": "https://files.pythonhosted.org/packages/07/1d/3c7055e1d189f55ed25183f50e1d82f477024289f925df22ac89c0f4d387/nvidia_cudnn_cu12-9.6.0.74-py3-none-win_amd64.whl",
+    "kind": "bin",
+    "size": 502799547
+  },
+  {
+    "name": "whisper.net.runtime.cuda12.windows.1.9.6.nupkg",
+    "sha256": "7cb11b6937a98a71cfbc9384afcbe13bcbe4fc943747177ac5891c214fd66a5a",
+    "url": "https://api.nuget.org/v3-flatcontainer/whisper.net.runtime.cuda12.windows/1.9.6/whisper.net.runtime.cuda12.windows.1.9.6.nupkg",
+    "kind": "whisper",
+    "size": 1015868
+  },
+  {
+    "name": "whisper.net.runtime.cuda12.windows.part1.1.9.6.nupkg",
+    "sha256": "89505d07c7ce4fd9ff193d411ea5ba2c5b07743a48fa97ef7b2cafb62a005163",
+    "url": "https://api.nuget.org/v3-flatcontainer/whisper.net.runtime.cuda12.windows.part1/1.9.6/whisper.net.runtime.cuda12.windows.part1.1.9.6.nupkg",
+    "kind": "part1",
+    "size": 151067854
+  },
+  {
+    "name": "whisper.net.runtime.cuda12.windows.part2.1.9.6.nupkg",
+    "sha256": "fae0755caf9282059ccbb086dd39249f30f87f83ef7010d60aed69ab7a59e74b",
+    "url": "https://api.nuget.org/v3-flatcontainer/whisper.net.runtime.cuda12.windows.part2/1.9.6/whisper.net.runtime.cuda12.windows.part2.1.9.6.nupkg",
+    "kind": "part2",
+    "size": 153808348
+  },
+  {
+    "name": "microsoft.ml.onnxruntime.gpu.windows.1.20.1.nupkg",
+    "sha256": "00aecf15af66520f3dc60cb3dca2dd79a512b91206c712cf8adeff8b81dff3b3",
+    "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.windows/1.20.1/microsoft.ml.onnxruntime.gpu.windows.1.20.1.nupkg",
+    "kind": "ort",
+    "size": 245964862
+  }
+]

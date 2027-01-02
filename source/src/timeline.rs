@@ -12,6 +12,7 @@ pub struct Block {
     pub end: u64,
     pub partial: bool,
     pcm: Vec<u8>,
+    pub stem: Vec<u8>,
     cues: Vec<Value>,
 }
 impl Block {
@@ -45,6 +46,7 @@ impl Block {
             start,
             end,
             pcm,
+            stem: vec![],
             cues,
             partial: v["partial"].as_bool().unwrap_or(false),
         })
@@ -52,11 +54,11 @@ impl Block {
 }
 impl Timeline {
     pub fn add(&mut self, block: Block) {
-        self.bytes += block.pcm.len();
+        self.bytes += block.pcm.len() + block.stem.len();
         self.blocks.push_back(block);
-        while self.bytes > 64 * 1024 * 1024 || self.blocks.len() > 512 {
+        while self.bytes > 128 * 1024 * 1024 || self.blocks.len() > 512 {
             if let Some(old) = self.blocks.pop_front() {
-                self.bytes -= old.pcm.len()
+                self.bytes -= old.pcm.len() + old.stem.len()
             } else {
                 break;
             }
@@ -75,27 +77,50 @@ impl Timeline {
         at
     }
     pub fn line(&self, ms: u64) -> Option<&Value> {
-        self.at(ms)?
-            .cues
+        self.blocks
             .iter()
+            .rev()
+            .filter(|b| b.start <= ms)
+            .flat_map(|b| b.cues.iter())
             .find(|c| c[0].as_u64().unwrap() <= ms && ms < c[1].as_u64().unwrap())
     }
-    pub fn gain(&self, ms: u64, prior: f64, mix: f64) -> f64 {
-        let active = |t| {
-            self.line(t)
-                .is_some_and(|c| t < c[3].as_u64().unwrap().saturating_add(60))
-        };
-        let target = if active(ms) || active(ms.saturating_add(55)) {
-            mix.clamp(0., 1.)
-        } else {
-            1.
-        };
-        let next = prior + (target - prior) * if target < prior { 0.58 } else { 0.16 };
-        if (target - next).abs() < 0.003 {
-            target
-        } else {
-            next
+    pub fn captions(&self, ms: u64) -> Option<String> {
+        let joined = self
+            .cues()
+            .filter(|c| {
+                if c[4].as_u64().unwrap_or(0) > 0 {
+                    if let (Some(on), Some(off)) = (c[20].as_u64(), c[21].as_u64()) {
+                        if off > on {
+                            return on <= ms && ms < off;
+                        }
+                    }
+                }
+                c[0].as_u64().unwrap() <= ms && ms < c[1].as_u64().unwrap()
+            })
+            .filter_map(|c| c[2].as_str())
+            .take(3)
+            .collect::<Vec<_>>()
+            .join("\n");
+        (!joined.is_empty()).then_some(joined)
+    }
+    pub fn cues(&self) -> impl Iterator<Item = &Value> {
+        self.blocks.iter().flat_map(|b| b.cues.iter())
+    }
+    pub fn fill_stem(&self, mut frame: u64, mut dst: &mut [u8]) {
+        dst.fill(0);
+        while dst.len() >= 4 {
+            let Some(b) = self.at(frame / 48) else { break };
+            let offset = (frame - b.start * 48) as usize * 4;
+            let size = (dst.len() / 4).min((b.end * 48 - frame) as usize) * 4;
+            if !b.stem.is_empty() {
+                dst[..size].copy_from_slice(&b.stem[offset..offset + size]);
+            }
+            dst = &mut dst[size..];
+            frame += size as u64 / 4;
         }
+    }
+    pub fn primed(&self, pos: u64, duration: u64) -> bool {
+        self.until(pos) >= (pos + 30000).min(duration)
     }
     pub fn fill(&self, mut frame: u64, mut dst: &mut [u8], stereo: bool) {
         dst.fill(0);
@@ -125,7 +150,7 @@ mod tests {
     use super::*;
     use serde_json::json;
     #[test]
-    fn windows_and_ducking() {
+    fn crossing_blocks() {
         let mut t = Timeline::default();
         for s in [0, 1, 4] {
             t.add(
@@ -141,7 +166,13 @@ mod tests {
         let mut out = [0; 8];
         t.fill(47, &mut out, true);
         assert_eq!(out, [0, 0, 0, 0, 1, 1, 1, 1]);
-        assert!(t.gain(0, 1., 0.1) < 1.);
+        assert!(!t.primed(0, 13000));
+        assert!(t.primed(0, 2));
+        for b in &mut t.blocks {
+            b.stem = vec![1 + b.start as u8; 192];
+        }
+        t.fill_stem(47, &mut out);
+        assert_eq!(out, [1, 1, 1, 1, 2, 2, 2, 2]);
     }
     #[test]
     fn reject_bad_blocks() {
@@ -154,7 +185,7 @@ mod tests {
 #[test]
 fn rolling_buffer_is_bounded_and_seekable() {
     let mut t = Timeline::default();
-    for i in 0..40u64 {
+    for i in 0..80u64 {
         let start = i * 20000;
         let block = Block::parse(
             &serde_json::json!({"start":start,"end":start+20000,"cues":[]}),
@@ -163,10 +194,10 @@ fn rolling_buffer_is_bounded_and_seekable() {
         .unwrap();
         t.add(block)
     }
-    assert!(t.bytes <= 64 * 1024 * 1024);
+    assert!(t.bytes <= 128 * 1024 * 1024);
     assert_eq!(t.until(0), 0);
-    assert_eq!(t.until(780000), 800000);
+    assert_eq!(t.until(1580000), 1600000);
     let mut b = [0u8; 96];
-    t.fill(780000 * 48, &mut b, false);
-    assert_eq!(b, [39u8; 96]);
+    t.fill(1580000 * 48, &mut b, false);
+    assert_eq!(b, [79u8; 96]);
 }

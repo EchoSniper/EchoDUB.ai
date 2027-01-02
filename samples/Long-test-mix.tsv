@@ -1,0 +1,7 @@
+﻿Cue	Start	End	Expected English	Heard in mix	Result
+1	00:00:01,035	00:00:02,060	Hello!	Hello?	match
+2	00:00:04,971	00:00:06,541	The weather is great today.	The weather is great today.	match
+3	00:30:00,000	00:30:01,500			marker only
+4	00:30:04,035	00:30:05,400	The weather is great today.	The weather is great today.	match
+5	00:59:51,040	00:59:51,910	Hello!	Hello	match
+6	00:59:55,035	00:59:57,165	It is a nice day.	It is a nice day.	match

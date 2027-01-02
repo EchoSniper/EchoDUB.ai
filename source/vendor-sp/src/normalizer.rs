@@ -160,8 +160,10 @@ impl Normalizer {
             return (symbol.as_bytes().to_vec(), symbol.len());
         }
 
-        if let Some((normalized,length)) = self.charsmap.as_ref().and_then(|c| c.longest_match(input.as_bytes()).and_then(|(offset,len)|c.normalized_at(offset).map(|n|(n,len))))
-        {
+        if let Some((normalized, length)) = self.charsmap.as_ref().and_then(|c| {
+            c.longest_match(input.as_bytes())
+                .and_then(|(offset, len)| c.normalized_at(offset).map(|n| (n, len)))
+        }) {
             return (normalized.to_vec(), length);
         }
 

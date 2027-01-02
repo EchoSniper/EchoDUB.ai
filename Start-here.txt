@@ -1,24 +1,27 @@
-Echo_DUB 2.0  |  Rust for Windows 10 and 11 x64
+Echo's Dub Lab 2.4.0  |  Windows 10 and 11 x64
 
-1. Extract the complete ZIP to a new folder. Keep it separate from older versions.
-2. Open Echo_DUB.exe. Leave the native folder beside it.
-3. Click Japanese or Korean to try a sample, or open your own local video.
-4. Confirm the audio track and language. Click Start English dub.
+Existing 2.2, 2.2.1 or 2.3.0 installation? Use the separate updater ZIP.
+Keep your previous models and NVIDIA runtime.
 
-The first run checks existing AI files and downloads only missing or invalid data.
-Allow about 955 MB for speech translation or 765 MB when using English subtitles.
-Your video stays on your PC. No account, API key, Python or subscription is needed.
+1. Extract everything to a writable folder. Keep native beside the player.
+   You may copy the models folder from 2.1 to reuse verified files.
+2. Run Setup.cmd once online. Choose Y for NVIDIA CUDA. Allow 7 GB of free
+   space with CUDA, plus space for any exports. Setup installs Whisper
+   Medium and Small. No API key, sign-in or subscription is needed.
+3. Open Echo's Dub Lab.exe. Select your device. Run System check.
+4. Open your local video and verify Audio track, Language and English source.
+   Use English subtitles for natural wording. Choose on-screen English OCR
+   if the captions are part of the picture. Keep English first selected.
+5. Click Start English dub or Review / render for checked MKV export.
+   The voice menu can disable live word checks if buffering is slow.
+   English.mkv and English.srt follow the audible English voice.
+   Check.txt lists coverage and final mix warnings. Unclear.txt gives
+   timestamps. Source-timing.srt preserves the planned cue slots.
+   Keep the player open. Review / render also offers cancel, resume,
+   output folder, flagged lines and editing individual translations.
 
-GPU translation is the default. For a 6-8 GB NVIDIA card, try this first.
-If it stops, click Details. Try CPU only to isolate a graphics driver issue.
-GPU both also tries DirectML for voice matching. This may use more memory.
+Try samples\Demo-English.mkv before setup to hear a prepared example.
+Compare it with samples\Dialogue-check.mkv. Both have a black picture.
 
-The player buffers as it goes. On a slower PC it can pause between lines.
-Watch the current step, elapsed seconds and seconds of English audio ahead.
-For a quicker start select an English text track under English source.
-
-Check-voice.cmd tests the CPU voice with subtitles. Check-setup.cmd tests the
-full pipeline with GPU translation requested. Both use the bundled Japanese
-sample and can download missing models. They do not play or save the result.
-
-See README.md for setup, controls, file cleanup and known limitations.
+README.md explains controls, cleanup, model options and troubleshooting.
+Testing.md states what was verified. PIPELINE.md describes the implementation.

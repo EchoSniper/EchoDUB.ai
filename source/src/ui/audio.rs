@@ -52,7 +52,7 @@ impl Sound {
         }
     }
     pub fn room(&self) -> bool {
-        self.queue.len() < 6
+        self.queue.len() < 12
     }
     pub fn empty(&self) -> bool {
         self.queue.is_empty()

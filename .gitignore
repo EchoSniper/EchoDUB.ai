@@ -1,7 +1,8 @@
 /native/
 /models/
 /source/target/
-/Echo_DUB.exe
+/Echo's Dub Lab.exe
+/jobs/
 *.part
 *.pdb
 *.obj
@@ -10,3 +11,11 @@
 *.log
 .DS_Store
 Thumbs.db
+/cache/
+/tmp/
+/logs/
+/settings.json
+/Echo-backup-*/
+/source/updater/target/
+!/samples/Dialogue-check.zip
+/samples/Dialogue-check.mkv

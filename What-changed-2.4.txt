@@ -1,0 +1,44 @@
+Echo's Dub Lab 2.4.0 | Checked English dubbing
+
+Choose Review / render, then Render / resume with word checks.
+For the most accurate wording, select a trusted English subtitle track.
+The video and the original subtitle file are never overwritten.
+
+Coverage
+  A separate pass checks the complete source track, including the quiet end.
+  A long subtitle can be split at distinct speech turns. A standalone
+  music row no longer removes the dialogue below it. If a recording repeats,
+  Echo can reuse the same confirmed English text. Recovered lines are flagged.
+
+Speech
+  The narrator reads the English words in order. The marker [unclear]
+  stays visible and is omitted from narration. Marker-only cues have no
+  English voice. Unknown automatic translations preserve source audio.
+  If a character match fails, checked mode tries a guide voice and checks
+  its wording. A guide can sound different from the original character.
+  Failed lines are recorded and the next line can still play.
+
+Timing
+  The player and exported English captions follow measured speech activity.
+  English.mkv includes the timed English track. English.srt is the companion
+  subtitle file. Source-timing.srt contains the planned caption intervals.
+
+Final checks
+  Echo verifies decoded audio and captions and listens again to every
+  spoken cue in the finished stereo mix. These checks add processing time.
+  Quick render omits the independent source scan and word comparisons.
+
+  Check.txt       Coverage, missing audio, timing and recognition warnings
+  Unclear.txt     Every marked subtitle interval for review
+  Mix-check.tsv   Expected words and the words heard in the stereo mix
+  Review.tsv      Voice timing, fallback and isolated word results
+
+The menu includes edit, retry and skip. Check a warning against the original.
+Automatic detection can still miss very soft or overlapping speech.
+Recognition cannot establish translation quality. See Testing.md.
+
+This is an unsigned Windows x64 build. No new model, account or subscription
+is needed to update a working installation. Keep the backup folder until
+you have checked the new build. Incomplete work from older builds restarts
+on the next export. Previously completed exports can be replaced by a new
+render in the same job folder.

@@ -1,0 +1,7 @@
+Echo's Dub Lab 2.4.0
+12 cues. 12/12 voiced scripts matched in the finished mix. 0 missing or muted. 0 cues to review. 0 coverage warnings.
+
+No additional flags. Automatic checks can miss quiet or overlapping words.
+
+Unclear subtitle intervals
+No [unclear] markers in this export.

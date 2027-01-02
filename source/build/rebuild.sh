@@ -14,4 +14,4 @@ export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-C linker=rust-lld -C linke
 cargo build --locked --release --target x86_64-pc-windows-gnu
 bin="${CARGO_TARGET_DIR:-target}/x86_64-pc-windows-gnu/release"
 cp "$bin/echo_engine.exe" "$out/native/EchoEngine.exe"
-cp "$bin/echo_dub.exe" "$out/Echo_DUB.exe"
+cp "$bin/echo_dub.exe" "$out/Echo's Dub Lab.exe"

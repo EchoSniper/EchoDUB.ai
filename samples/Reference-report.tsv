@@ -1,0 +1,13 @@
+﻿Cue	Start	End	Status	Subtitle	Voice script	Recognized English	Word match	Voice starts	Voice ends	Guide voice	Unsubtitled speech	Notes
+1	00:00:01,025	00:00:01,945	dubbed	Hello!	Hello!	Hello.	yes	00:00:01,035	00:00:01,915	true	false	
+2	00:00:05,025	00:00:06,420	dubbed	The weather is great today.	The weather is great today.	The weather is great today.	yes	00:00:05,035	00:00:06,385	false	false	
+3	00:00:09,080	00:00:10,780	dubbed	Shall we go to the park together?	Shall we go to the park together?	Shall we go to the park together?	yes	00:00:09,090	00:00:10,755	false	false	
+4	00:00:13,925	00:00:15,320	dubbed	The weather is great today.	The weather is great today.	The weather is great today.	yes	00:00:13,935	00:00:15,290	false	false	
+5	00:00:19,080	00:00:21,215	dubbed	The weather is great today.	The weather is great today.	The weather is great today.	yes	00:00:19,090	00:00:21,180	false	false	
+6	00:00:24,090	00:00:25,540	dubbed	Shall we go to the park together?	Shall we go to the park together?	Shall we go to the park together?	yes	00:00:24,105	00:00:25,520	false	false	
+7	00:00:28,880	00:00:30,580	dubbed	Shall we go to the park together?	Shall we go to the park together?	Shall we go to the park together?	yes	00:00:28,890	00:00:30,550	false	false	
+8	00:00:33,080	00:00:35,215	dubbed	The weather is great today.	The weather is great today.	The weather is great today.	yes	00:00:33,090	00:00:35,180	false	false	
+9	00:00:39,025	00:00:40,420	dubbed	The weather is great today.	The weather is great today.	The weather is great today.	yes	00:00:39,035	00:00:40,405	false	false	
+10	00:00:44,080	00:00:46,215	dubbed	The weather is great today.	The weather is great today.	The weather is great today.	yes	00:00:44,090	00:00:46,180	false	false	
+11	00:00:53,090	00:00:54,540	dubbed	Shall we go to the park together?	Shall we go to the park together?	Shall we go to the park together?	yes	00:00:53,100	00:00:54,525	false	false	
+12	00:01:05,525	00:01:06,445	dubbed	Hello!	Hello!	Hello.	yes	00:01:05,535	00:01:06,415	true	false	

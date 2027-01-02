@@ -4,3 +4,5 @@
 *.sh text eol=lf
 *.ico binary
 *.mkv binary
+*.zip binary
+*.onnx binary

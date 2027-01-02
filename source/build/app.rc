@@ -1,8 +1,8 @@
 #include <windows.h>
 1 ICON "app.ico"
 1 VERSIONINFO
- FILEVERSION 2,0,0,0
- PRODUCTVERSION 2,0,0,0
+ FILEVERSION 2,4,0,0
+ PRODUCTVERSION 2,4,0,0
  FILEOS 0x40004
  FILETYPE 0x1
  BEGIN
@@ -10,11 +10,11 @@
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "FileDescription", "Echo_DUB Rust video player"
-            VALUE "FileVersion", "2.0.0"
-            VALUE "ProductName", "Echo_DUB"
-            VALUE "ProductVersion", "2.0.0"
-            VALUE "OriginalFilename", "Echo_DUB.exe"
+            VALUE "FileDescription", "Echo's Dub Lab Rust video player"
+            VALUE "FileVersion", "2.4.0"
+            VALUE "ProductName", "Echo's Dub Lab"
+            VALUE "ProductVersion", "2.4.0"
+            VALUE "OriginalFilename", "Echo's Dub Lab.exe"
         END
     END
     BLOCK "VarFileInfo"

@@ -2,6 +2,7 @@
 // slices or previous OrtValues for exactly one synchronous invocation.
 use super::*;
 use std::{
+    cell::{Cell, RefCell},
     ffi::{c_char, c_void},
     marker::PhantomData,
     ptr::null_mut,
@@ -41,14 +42,21 @@ pub struct Runtime {
         *const *const c_char,
         *mut Raw,
     ) -> i32,
+    profile: unsafe extern "C" fn(Ptr, *mut c_char, usize) -> i32,
     release: unsafe extern "C" fn(*mut Raw, usize),
     pub device: String,
     index: i32,
 }
 impl Runtime {
     pub fn load(gpu: bool) -> Res<Rc<Self>> {
+        Self::on(gpu, false)
+    }
+    pub fn on(gpu: bool, cuda: bool) -> Res<Rc<Self>> {
+        if cuda {
+            cuda::enable()?
+        }
         unsafe {
-            let mut libs = vec![];
+            let mut libs = if cuda { cuda::preload() } else { vec![] };
             let mut index = -1;
             let mut device = "CPU".to_string();
             #[cfg(windows)]
@@ -57,9 +65,17 @@ impl Runtime {
             let bridge = library(PathBuf::from(
                 std::env::var_os("ECHO_DUB_BRIDGE").ok_or("Set ECHO_DUB_BRIDGE")?,
             ))?;
+            let abi: unsafe extern "C" fn() -> i32 = sym(&bridge, c"echo_bridge_version")
+                .map_err(|_| "Update native/echo_ort.dll together with EchoEngine.exe (2.4.0).")?;
+            if abi() != 221 {
+                return Err("Mismatched ONNX bridge. Extract the complete 2.4.0 update.".into());
+            }
             let adapter: unsafe extern "C" fn(u32, *mut c_char, i32, *mut u32, *mut u64) -> i32 =
                 sym(&bridge, c"echo_adapter")?;
-            if gpu {
+            if cuda {
+                index = -2;
+                device = "NVIDIA CUDA 0".into()
+            } else if gpu {
                 let mut best = (false, 0u64);
                 for i in 0..32 {
                     let (mut name, mut vendor, mut mem) = ([0i8; 512], 0, 0u64);
@@ -80,28 +96,18 @@ impl Runtime {
                     }
                 }
             }
+            if gpu && index == -1 {
+                return Err("DirectML was requested, but no adapter was available. Choose a device explicitly.".into());
+            }
             #[cfg(windows)]
-            let ort = {
-                let accelerated = if index >= 0 {
-                    let win = PathBuf::from(
-                        std::env::var_os("SystemRoot").unwrap_or("C:\\Windows".into()),
-                    );
-                    library(win.join("System32/DirectML.dll"))
-                        .and_then(|platform| {
-                            libs.push(platform);
-                            library(root().join("native/dml/onnxruntime.dll"))
-                        })
-                        .ok()
-                } else {
-                    None
-                };
-                if let Some(l) = accelerated {
-                    l
-                } else {
-                    index = -1;
-                    device = "CPU".into();
-                    library(root().join("native/ort/onnxruntime.dll"))?
-                }
+            let ort = if cuda {
+                library(cuda::dir().join("onnxruntime.dll"))?
+            } else if index >= 0 {
+                let win = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default());
+                libs.push(library(win.join("System32/DirectML.dll"))?);
+                library(root().join("native/dml/onnxruntime.dll"))?
+            } else {
+                library(root().join("native/ort/onnxruntime.dll"))?
             };
             #[cfg(not(windows))]
             let ort = library(PathBuf::from(
@@ -119,6 +125,7 @@ impl Runtime {
                 open: sym(&bridge, c"echo_open")?,
                 close: sym(&bridge, c"echo_close")?,
                 run: sym(&bridge, c"echo_run")?,
+                profile: sym(&bridge, c"echo_profile")?,
                 release: sym(&bridge, c"echo_release")?,
                 device,
                 index,
@@ -138,9 +145,7 @@ impl Runtime {
         } else {
             Err(unsafe { CStr::from_ptr((self.error)()) }
                 .to_string_lossy()
-                .chars()
-                .take(500)
-                .collect())
+                .into_owned())
         }
     }
     pub fn graph(
@@ -151,25 +156,30 @@ impl Runtime {
         inputs: Vec<String>,
         outputs: Vec<String>,
     ) -> Res<Graph> {
-        #[cfg(windows)]
-        let p: Vec<u16> = {
-            use std::os::windows::ffi::OsStrExt;
-            path.as_os_str().encode_wide().chain([0]).collect()
+        let backend = if self.index == CUDA || (gpu && self.index >= 0) {
+            self.index
+        } else {
+            CPU
         };
-        #[cfg(not(windows))]
-        let p = CString::new(path.to_string_lossy().as_bytes()).map_err(msg)?;
-        let mut handle = null_mut();
-        let mut accelerated = gpu && self.index >= 0;
-        let mut open = |device| {
-            self.check(unsafe { (self.open)(p.as_ptr().cast(), threads, device, &mut handle) })
-        };
-        if accelerated && open(self.index).is_err() {
-            accelerated = false;
-        }
-        if !accelerated {
-            open(-1)
-                .map_err(|e| format!("{} · {e}", path.file_name().unwrap().to_string_lossy()))?
-        }
+        self.graph_on(path, threads, backend, inputs, outputs)
+    }
+    pub fn cpu_graph(
+        self: &Rc<Self>,
+        path: &Path,
+        threads: i32,
+        inputs: Vec<String>,
+        outputs: Vec<String>,
+    ) -> Res<Graph> {
+        self.graph_on(path, threads, CPU, inputs, outputs)
+    }
+    fn graph_on(
+        self: &Rc<Self>,
+        path: &Path,
+        threads: i32,
+        backend: i32,
+        inputs: Vec<String>,
+        outputs: Vec<String>,
+    ) -> Res<Graph> {
         let names = |v: Vec<String>| {
             v.into_iter()
                 .map(|s| CString::new(s).unwrap())
@@ -177,27 +187,182 @@ impl Runtime {
         };
         let ins = names(inputs);
         let outs = names(outputs);
-        Ok(Graph {
+        let graph = Graph {
             rt: self.clone(),
-            handle,
-            accelerated,
+            path: path.to_owned(),
+            threads,
+            session: RefCell::new(None),
+            backend: Cell::new(backend),
+            label: path
+                .file_name()
+                .ok_or("Missing ONNX name")?
+                .to_string_lossy()
+                .into_owned(),
             inp: ins.iter().map(|x| x.as_ptr()).collect(),
             out: outs.iter().map(|x| x.as_ptr()).collect(),
             _names: (ins, outs),
-        })
+        };
+        graph.open()?;
+        Ok(graph)
+    }
+}
+
+const CPU: i32 = -1;
+const CUDA: i32 = -2;
+const CUDA_COMPAT: i32 = -3;
+fn plan_error(message: &str) -> bool {
+    let s = message.to_ascii_lowercase();
+    if [
+        "illegal memory access",
+        "device-side assert",
+        "out of memory",
+        "invalid device ordinal",
+        "cuda_error_illegal_address",
+    ]
+    .iter()
+    .any(|k| s.contains(k))
+    {
+        return false;
+    }
+    s.contains("heuristic_query_failed")
+        || (s.contains("cudnn")
+            && [
+                "create_execution_plans",
+                "failed to initialize cudnn frontend",
+                "op not supported by cudnn frontend",
+                "execution_plan_creation_failed",
+                "no execution plans support",
+                "cudnn_status_sublibrary_loading_failed",
+            ]
+            .iter()
+            .any(|k| s.contains(k)))
+}
+fn retry_backend(current: i32, message: &str) -> Option<i32> {
+    if !plan_error(message) {
+        return None;
+    }
+    match current {
+        CUDA => Some(CUDA_COMPAT),
+        CUDA_COMPAT => Some(CPU),
+        _ => None,
+    }
+}
+pub fn cpu_notice(label: &str, why: &str) {
+    let short = match label {
+        "spleeter_fast.fp16.onnx" => "Separation",
+        "silero_vad.onnx" => "Speech detection",
+        "kitten_tts_nano_v0_8.onnx" => "English voice",
+        "tone_encoder.onnx" | "tone_converter.onnx" => "Voice conversion",
+        v => v.trim_end_matches(".onnx"),
+    };
+    let text = format!("{short} on CPU. {why} Other models keep their selected devices.");
+    diagnostic::record("device", &format!("{label} / {text}"));
+    send(json!({"event":"status","stage":"device","text":text,"cpu_model":short}));
+}
+// Values returned by a graph can be passed back as the next invocation's inputs.
+// Keep their owning ORT session alive until the last such value has been freed.
+struct SessionHandle {
+    rt: Rc<Runtime>,
+    handle: Ptr,
+    measured: Cell<bool>,
+}
+impl Drop for SessionHandle {
+    fn drop(&mut self) {
+        unsafe { (self.rt.close)(self.handle) }
     }
 }
 pub struct Graph {
     rt: Rc<Runtime>,
-    handle: Ptr,
-    pub accelerated: bool,
+    path: PathBuf,
+    threads: i32,
+    session: RefCell<Option<Rc<SessionHandle>>>,
+    backend: Cell<i32>,
+    label: String,
     inp: Vec<*const c_char>,
     out: Vec<*const c_char>,
     _names: (Vec<CString>, Vec<CString>),
 }
-impl Drop for Graph {
-    fn drop(&mut self) {
-        unsafe { (self.rt.close)(self.handle) }
+impl Graph {
+    pub fn accelerated(&self) -> bool {
+        self.backend.get() != CPU
+    }
+    fn device(&self) -> &str {
+        match self.backend.get() {
+            CPU => "CPU",
+            CUDA_COMPAT => "NVIDIA CUDA 0 (alternate plan)",
+            _ => &self.rt.device,
+        }
+    }
+    fn open_once(&self) -> Res<()> {
+        #[cfg(windows)]
+        let p: Vec<u16> = {
+            use std::os::windows::ffi::OsStrExt;
+            self.path.as_os_str().encode_wide().chain([0]).collect()
+        };
+        #[cfg(not(windows))]
+        let p = CString::new(self.path.to_string_lossy().as_bytes()).map_err(msg)?;
+        let mut handle = null_mut();
+        diagnostic::record("open", &format!("{} on {}", self.label, self.device()));
+        self.rt.check(unsafe {
+            (self.rt.open)(
+                p.as_ptr().cast(),
+                self.threads,
+                self.backend.get(),
+                &mut handle,
+            )
+        })?;
+        self.session.replace(Some(Rc::new(SessionHandle {
+            rt: self.rt.clone(),
+            handle,
+            measured: Cell::new(false),
+        })));
+        Ok(())
+    }
+    fn open(&self) -> Res<()> {
+        loop {
+            match self.open_once() {
+                Ok(()) => return Ok(()),
+                Err(e) if self.change_plan(&e) => continue,
+                Err(e) => {
+                    return Err(format!(
+                        "{} on {} failed to initialize. {e}",
+                        self.label,
+                        self.device()
+                    ))
+                }
+            }
+        }
+    }
+    fn change_plan(&self, message: &str) -> bool {
+        let Some(next) = retry_backend(self.backend.get(), message) else {
+            return false;
+        };
+        let before = self.device().to_owned();
+        diagnostic::record(
+            "cuda_retry",
+            &format!("{} on {before} / {message}", self.label),
+        );
+        if let Some(old) = self.session.take() {
+            if !old.measured.get() {
+                let _ = self.kernels(old.handle);
+            }
+        }
+        self.backend.set(next);
+        if next == CPU {
+            cpu_notice(
+                &self.label,
+                "Both CUDA convolution plans failed. Retrying the same input.",
+            );
+        } else {
+            status(
+                "device",
+                &format!(
+                    "{} / cuDNN plan failed. Retrying this input with the alternate CUDA plan.",
+                    self.label
+                ),
+            );
+        }
+        true
     }
 }
 #[repr(transparent)]
@@ -224,14 +389,20 @@ impl<'a> Input<'a> {
     pub fn i(s: &'a [i32], d: &[usize]) -> Self {
         Self::from(s, d, 6)
     }
+    pub fn long(s: &'a [i64], shape: &[usize]) -> Self {
+        Self::from(s, shape, 7)
+    }
+    pub fn length(s: &'a [i64; 1]) -> Self {
+        Self::from(s, &[1], 7)
+    }
     pub fn scalar(s: &'a [i64]) -> Self {
         Self::from(s, &[], 7)
     }
 }
-pub struct Outputs(Vec<Raw>, Rc<Runtime>);
+pub struct Outputs(Vec<Raw>, Rc<SessionHandle>);
 impl Drop for Outputs {
     fn drop(&mut self) {
-        unsafe { (self.1.release)(self.0.as_mut_ptr(), self.0.len()) }
+        unsafe { (self.1.rt.release)(self.0.as_mut_ptr(), self.0.len()) }
     }
 }
 impl Outputs {
@@ -281,21 +452,122 @@ impl Graph {
         if self.inp.len() != args.len() {
             return Err("Model input count mismatch".into());
         }
-        let mut out = Outputs(vec![EMPTY; self.out.len()], self.rt.clone());
+        // Never advance the stream, resample a tile or re-run the worker.
+        // Recovery is monotonic per graph: CUDA -> alternate CUDA -> CPU.
+        loop {
+            match self.run_once(args) {
+                Ok(out) => return Ok(out),
+                Err(e) if self.change_plan(&e) => {
+                    self.open()?;
+                }
+                Err(e) => {
+                    return Err(format!(
+                        "{} inference on {} failed. {e}",
+                        self.label,
+                        self.device()
+                    ))
+                }
+            }
+        }
+    }
+    fn run_once(&self, args: &[Input<'_>]) -> Res<Outputs> {
+        let session = self
+            .session
+            .borrow()
+            .clone()
+            .ok_or("Session could not be opened. See the first error in logs/stages.jsonl.")?;
+        let out_len = self.out.len();
+        let mut out = Outputs(vec![EMPTY; out_len], session.clone());
         self.rt.check(unsafe {
             (self.rt.run)(
-                self.handle,
+                session.handle,
                 args.len(),
                 self.inp.as_ptr(),
                 args.as_ptr().cast(),
-                self.out.len(),
+                out_len,
                 self.out.as_ptr(),
                 out.0.as_mut_ptr(),
             )
         })?;
+        if !session.measured.replace(true) {
+            if !self.accelerated() {
+                diagnostic::record("device", &format!("{} executed on CPU", self.label));
+            } else {
+                let details = self
+                    .kernels(session.handle)
+                    .unwrap_or_else(|e| format!("WARNING placement unknown. {e}"));
+                let report = format!("{} requested {}. {details}", self.label, self.device());
+                if details.contains("CPU")
+                    || details.contains("WARNING")
+                    || self.backend.get() == CUDA_COMPAT
+                {
+                    status("device", &report)
+                } else {
+                    diagnostic::record("device", &report)
+                }
+            }
+        }
         Ok(out)
+    }
+    fn kernels(&self, handle: Ptr) -> Res<String> {
+        let mut path = [0i8; 1024];
+        self.rt
+            .check(unsafe { (self.rt.profile)(handle, path.as_mut_ptr(), path.len()) })?;
+        let file = PathBuf::from(
+            unsafe { CStr::from_ptr(path.as_ptr()) }
+                .to_string_lossy()
+                .as_ref(),
+        );
+        let raw = std::fs::read(&file).map_err(msg)?;
+        if file.starts_with("tmp") {
+            let _ = std::fs::remove_file(file);
+        }
+        let items: Vec<Value> = serde_json::from_slice(&raw).map_err(msg)?;
+        let mut counts = std::collections::BTreeMap::new();
+        for event in &items {
+            if let Some(provider) = event["args"]["provider"].as_str().filter(|s| !s.is_empty()) {
+                *counts.entry(provider).or_insert(0usize) += 1;
+            }
+        }
+        if counts.is_empty() {
+            return Err("No kernel evidence".into());
+        }
+        Ok(format!("First run kernels {counts:?}"))
     }
 }
 pub fn names(v: &[&str]) -> Vec<String> {
     v.iter().map(|x| x.to_string()).collect()
+}
+
+#[cfg(test)]
+mod recovery_tests {
+    use super::*;
+    const ERROR:&str="Conv node drums/node_conv2d_2: Failed to initialize CUDNN Frontend. CUDNN_FE failure 8: HEURISTIC_QUERY_FAILED; GPU=0; line=225; expr=s_.cudnn_fe_graph->create_execution_plans";
+    #[test]
+    fn plan_retry_is_bounded() {
+        assert_eq!(retry_backend(CUDA, ERROR), Some(CUDA_COMPAT));
+        assert_eq!(retry_backend(CUDA_COMPAT, ERROR), Some(CPU));
+        assert_eq!(retry_backend(CPU, ERROR), None);
+        assert_eq!(retry_backend(0, ERROR), None)
+    }
+    #[test]
+    fn never_mask_other_failures() {
+        for text in [
+            "invalid dimensions",
+            "CUDA out of memory",
+            "device-side assert",
+            "cuDNN frontend illegal memory access HEURISTIC_QUERY_FAILED",
+            "model could not be loaded",
+        ] {
+            assert_eq!(retry_backend(CUDA, text), None)
+        }
+    }
+    #[test]
+    fn recognize_long_paths() {
+        let s = format!(
+            "{} CUDNN_FE failure 8: HEURISTIC_QUERY_FAILED",
+            "x".repeat(1024)
+        );
+        assert!(plan_error(&s));
+    }
 }

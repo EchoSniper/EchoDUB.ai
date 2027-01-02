@@ -1,4 +1,4 @@
-// Echo_DUB. GPL-3.0. Small, synchronous binding for the official ONNX Runtime C API.
+// Echo's Dub Lab. GPL-3.0. Small, synchronous binding for the official ONNX Runtime C API.
 // One runtime per worker. Session calls run serially. Tensors are numeric CPU buffers.
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -29,7 +29,7 @@ static OrtEnv *env;
 static OrtMemoryInfo *memory;
 static OrtAllocator *allocator;
 static AppendDml add_dml;
-static char error_msg[1536];
+static char error_msg[8192];
 
 PUBLIC const char *echo_error(void) { return error_msg; }
 static int err(const char *s) {
@@ -47,7 +47,7 @@ PUBLIC int echo_init(const OrtApiBase *base, AppendDml append) {
     if (env) return 0;
     if (!base || !(api=base->GetApi(ORT_API_VERSION))) return err("ONNX Runtime API version mismatch");
     add_dml=append;
-    TRY(CreateEnv(ORT_LOGGING_LEVEL_ERROR,"Echo_DUB",&env));
+    TRY(CreateEnv(ORT_LOGGING_LEVEL_ERROR,"Echo's Dub Lab",&env));
     TRY(DisableTelemetryEvents(env));
     TRY(CreateCpuMemoryInfo(OrtArenaAllocator,OrtMemTypeDefault,&memory));
     TRY(GetAllocatorWithDefaultOptions(&allocator));
@@ -91,7 +91,7 @@ PUBLIC int echo_open(const ORTCHAR_T *path, int threads, int adapter, OrtSession
     TRY(AddSessionConfigEntry(opt,"session.intra_op.allow_spinning","0"));
     // CPU sessions share large external weights. Avoid extra packed copies and
     // persistent arenas per graph. Keep provider-specific optimizations for DML.
-    if (adapter<0) {
+    if (adapter==-1) {
         TRY(AddSessionConfigEntry(opt,"session.disable_prepacking","1"));
         TRY(DisableCpuMemArena(opt));
         TRY(DisableMemPattern(opt));
@@ -102,12 +102,42 @@ PUBLIC int echo_open(const ORTCHAR_T *path, int threads, int adapter, OrtSession
         if (!add_dml) {err("DirectML provider is unavailable");goto fail;}
         if(problem(add_dml(opt,adapter)))goto fail;
     }
+    // -2 uses the normal CUDA plan. -3 is a new CUDA session that uses
+    // ORT 1.20.1's cuDNN frontend fallback plan. Neither is a CPU adapter.
+    if (adapter==-2 || adapter==-3) {
+        OrtCUDAProviderOptionsV2 *cuda=NULL;
+        const char *keys[]={"device_id","arena_extend_strategy","cudnn_conv_algo_search","cudnn_conv_use_max_workspace","do_copy_in_default_stream"};
+        const char *values[]={"0","kSameAsRequested",adapter==-3?"DEFAULT":"HEURISTIC","0","1"};
+        TRY(CreateCUDAProviderOptions(&cuda));
+        int failed=problem(api->UpdateCUDAProviderOptions(cuda,keys,values,5));
+        if(!failed) failed=problem(api->SessionOptionsAppendExecutionProvider_CUDA_V2(opt,cuda));
+        api->ReleaseCUDAProviderOptions(cuda);
+        if(failed)goto fail;
+    }
+#ifdef _WIN32
+    if(adapter!=-1){
+        static unsigned counter=0;
+        wchar_t prefix[128];
+        swprintf(prefix,128,L"tmp/lab-%lu-%u",GetCurrentProcessId(),++counter);
+        TRY(EnableProfiling(opt,prefix));
+    }
+#endif
     TRY(CreateSession(env,path,opt,out));
     api->ReleaseSessionOptions(opt);
     return 0;
 fail:
     if (opt) api->ReleaseSessionOptions(opt);
     return -1;
+}
+// Do not allow a new engine to treat adapter -3 as CPU on a 2.2 bridge.
+PUBLIC int echo_bridge_version(void) {return 221;}
+PUBLIC int echo_profile(OrtSession *s, char *path, size_t size) {
+    char *name=NULL;
+    if(problem(api->SessionEndProfiling(s,allocator,&name)))return -1;
+    if(!name)return err("Missing profile");
+    snprintf(path,size,"%s",name);
+    allocator->Free(allocator,name);
+    return 0;
 }
 PUBLIC void echo_close(OrtSession *s) {
     if(s) api->ReleaseSession(s);

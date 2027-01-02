@@ -1,0 +1,36 @@
+1
+00:00:01,025 --> 00:00:06,740
+Hello!
+
+3
+00:00:09,080 --> 00:00:10,780
+Shall we go to the park together?
+
+4
+00:00:13,925 --> 00:00:15,320
+[Music] ♪ ♪
+The weather is great today.
+
+5
+00:00:19,080 --> 00:00:21,215
+The weather is great today.
+
+6
+00:00:24,090 --> 00:00:25,540
+Shall we go to the park together?
+
+8
+00:00:33,080 --> 00:00:35,215
+The weather is [unclear] today.
+
+9
+00:00:39,025 --> 00:00:40,420
+The weather is great today.
+
+10
+00:00:44,080 --> 00:00:46,215
+The weather is great today.
+
+11
+00:00:53,090 --> 00:00:54,540
+Shall we go to the park together?

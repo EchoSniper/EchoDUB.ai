@@ -31,7 +31,7 @@ fn note(w: HWND, body: &str, title: &str, flags: u32) -> i32 {
     unsafe { MessageBoxW(w, wide(body).as_ptr(), wide(title).as_ptr(), flags) }
 }
 pub fn fatal(e: &str) {
-    note(null_mut(), e, "Echo_DUB", MB_ICONERROR);
+    note(null_mut(), e, "Echo's Dub Lab", MB_ICONERROR);
 }
 pub fn init() {
     unsafe {
@@ -59,6 +59,9 @@ pub fn init() {
 enum Act {
     Open,
     Files,
+    VoiceMode,
+    Tools,
+    Check,
     Help,
     Japanese,
     Korean,
@@ -68,6 +71,8 @@ enum Act {
     Seek,
     Volume,
     Mix,
+    Background,
+    DubLevel,
     Captions,
     Full,
     Audio,
@@ -93,15 +98,21 @@ struct App {
     waiting: bool,
     volume: f64,
     mix: f64,
+    bg: f64,
+    dublevel: f64,
     cc: bool,
+    direct: bool,
+    check_live: bool,
     language: usize,
     track: usize,
     sub: i64,
     external: String,
     device: usize,
+    quality: usize,
     dub: Option<session::Session>,
     phase: String,
     devices: String,
+    cpu_models: Vec<String>,
     details: String,
     elapsed: u64,
     full: Option<WINDOWPLACEMENT>,
@@ -110,7 +121,14 @@ struct App {
     dirty: bool,
 }
 const LANG: [&str; 3] = ["Auto detect", "Japanese", "Korean"];
-const DEV: [&str; 4] = ["CPU only", "GPU translation", "GPU voice", "GPU both"];
+const DEV: [&str; 6] = [
+    "CPU only",
+    "GPU translation",
+    "GPU voice",
+    "GPU both",
+    "NVIDIA CUDA",
+    "CUDA + CPU split",
+];
 fn clock(ms: usize) -> String {
     let t = ms / 1000;
     if t >= 3600 {
@@ -120,7 +138,7 @@ fn clock(ms: usize) -> String {
     }
 }
 fn pref_path() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Echo_DUB/rust-player.json"))
+    Some(root().join("settings.json"))
 }
 impl App {
     fn new(w: HWND, icon: HICON) -> Self {
@@ -142,16 +160,32 @@ impl App {
             position: 0,
             waiting: false,
             volume: pref["volume"].as_f64().unwrap_or(0.85).clamp(0., 1.),
-            mix: pref["mix"].as_f64().unwrap_or(0.14).clamp(0., 1.),
+            mix: pref["mix"].as_f64().unwrap_or(0.).clamp(0., 1.),
+            bg: pref["bg"].as_f64().unwrap_or(1.).clamp(0., 1.),
+            dublevel: pref["dublevel"].as_f64().unwrap_or(1.).clamp(0., 1.),
             cc: pref["cc"] != false,
+            direct: pref["direct"] == true,
+            check_live: pref["check_live"] != false,
             language: 0,
             track: 0,
             sub: -1,
             external: String::new(),
-            device: pref["device"].as_u64().unwrap_or(1).min(3) as usize,
+            quality: pref["quality"]
+                .as_u64()
+                .unwrap_or(if models::dir().join(models::ASR[1]).is_file() {
+                    1
+                } else {
+                    0
+                })
+                .min(2) as usize,
+            device: pref["device"]
+                .as_u64()
+                .unwrap_or(if cuda::ready() { 4 } else { 0 })
+                .min(5) as usize,
             dub: None,
             phase: "Open a video to get started".into(),
             devices: String::new(),
+            cpu_models: vec![],
             details: String::new(),
             elapsed: 0,
             full: None,
@@ -165,7 +199,7 @@ impl App {
             let _ = std::fs::create_dir_all(p.parent().unwrap());
             let _ = std::fs::write(
                 p,
-                json!({"device":self.device,"volume":self.volume,"mix":self.mix,"cc":self.cc})
+                json!({"quality":self.quality,"device":self.device,"volume":self.volume,"mix":self.mix,"bg":self.bg,"dublevel":self.dublevel,"cc":self.cc,"check_live":self.check_live,"direct":self.direct})
                     .to_string(),
             );
         }
@@ -183,6 +217,7 @@ impl App {
         self.dub = None;
         self.waiting = false;
         self.devices.clear();
+        self.cpu_models.clear();
         self.elapsed = 0;
         self.phase = "Original audio".into()
     }
@@ -214,7 +249,7 @@ impl App {
         self.pipes = None;
         self.position = pos.min(info.duration.saturating_sub(120));
         self.pipes = Some(media::Playback::new(info, self.track, self.position)?);
-        self.waiting = false;
+        self.waiting = self.dub.is_some();
         self.dirty = true;
         Ok(())
     }
@@ -230,7 +265,111 @@ impl App {
         }
         self.playing = !self.playing;
         if let Some(s) = &mut self.sound {
-            s.pause(!self.playing)
+            s.pause(!self.playing || self.waiting)
+        }
+        Ok(())
+    }
+    fn options(&self) -> Res<Value> {
+        let info = self.info.as_ref().ok_or("Open a video first.")?;
+        Ok(
+            json!({"quality":self.quality,"duration":info.duration,"path":info.path,"language":(["auto","ja","ko"][self.language]),"track":self.track,"subtitle":self.sub,"direct":self.direct,"external":self.external,"gpu":self.device>=4||self.device&1!=0,"voice_gpu":self.device>=4||self.device&2!=0,"cuda":self.device>=4,"cpu_separation":self.device==5,"levels":[self.bg,self.mix,self.dublevel]}),
+        )
+    }
+    fn console(&self, mode: &str) -> Command {
+        use std::os::windows::process::CommandExt;
+        let mut cmd = Command::new(root().join("native/EchoEngine.exe"));
+        cmd.current_dir(root()).arg(mode).creation_flags(0x10);
+        cmd
+    }
+    fn tools(&mut self) -> Res<()> {
+        let Some(action) = menu(
+            self.w,
+            &[
+                "Review flagged lines…".into(),
+                "Render / resume with word checks…".into(),
+                "Cancel render after last checkpoint".into(),
+                "Open output folder".into(),
+                "Open diagnostic logs".into(),
+                "Edit any English line…".into(),
+                "Open timing and word report".into(),
+                "Quick render without word checks…".into(),
+                "Open finished audio checks".into(),
+                "Open unclear timestamps".into(),
+                "Open final mix transcript".into(),
+            ],
+            usize::MAX,
+        ) else {
+            return Ok(());
+        };
+        if action == 4 {
+            command(
+                PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default())
+                    .join("explorer.exe"),
+            )
+            .arg(root().join("logs"))
+            .spawn()
+            .map_err(msg)?;
+            return Ok(());
+        }
+        let options = self.options()?;
+        let key = line::job(&options);
+        let dir = line::folder(&key);
+        std::fs::create_dir_all(&dir).map_err(msg)?;
+        match action {
+            0 | 5 => {
+                self.console(if action == 0 { "--review" } else { "--edit" })
+                    .arg(key)
+                    .spawn()
+                    .map_err(msg)?;
+            }
+            6 | 8 | 9 | 10 => {
+                let path = dir.join(match action {
+                    8 => "Check.txt",
+                    9 => "Unclear.txt",
+                    10 => "Mix-check.tsv",
+                    _ => "Review.tsv",
+                });
+                if !path.is_file() {
+                    return Err("Render this video to create its timing and word report.".into());
+                }
+                command(
+                    PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default())
+                        .join("System32/notepad.exe"),
+                )
+                .arg(path)
+                .spawn()
+                .map_err(msg)?;
+            }
+            1 | 7 => {
+                let mut options = options;
+                options["verify_words"] = json!(action == 1);
+                if self.dub.is_some() {
+                    return Err("Stop the live dub before rendering.".into());
+                }
+                if self.playing {
+                    self.play()?;
+                }
+                let path = dir.join("render.json");
+                line::save(&path, options.to_string().as_bytes())?;
+                self.console("--render")
+                    .arg(path)
+                    .arg("--console")
+                    .spawn()
+                    .map_err(msg)?;
+            }
+            2 => {
+                line::save(&dir.join("cancel"), b"stop")?;
+            }
+            3 => {
+                command(
+                    PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default())
+                        .join("explorer.exe"),
+                )
+                .arg(dir)
+                .spawn()
+                .map_err(msg)?;
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -251,11 +390,13 @@ impl App {
             self.position
         };
         self.seek(p)?;
-        let info = self.info.as_ref().unwrap();
-        let cfg = json!({"options":{"duration":info.duration,"path":info.path,"language":(["auto","ja","ko"][self.language]),"track":self.track,"subtitle":self.sub,"external":self.external,"gpu":self.device&1!=0,"voice_gpu":self.device&2!=0}});
+        let mut live = self.options()?;
+        live["verify_words"] = json!(self.check_live);
+        let cfg = json!({"options":live});
         let mut session = session::Session::default();
         self.phase = "Starting local engine".into();
         self.devices.clear();
+        self.cpu_models.clear();
         self.details.clear();
         self.elapsed = 0;
         session.start(&cfg);
@@ -285,7 +426,14 @@ impl App {
                         total / 1000000
                     );
                 }
-                "status" => self.phase = text.into(),
+                "status" => {
+                    self.phase = text.into();
+                    if let Some(name) = v["cpu_model"].as_str() {
+                        if !self.cpu_models.iter().any(|s| s == name) {
+                            self.cpu_models.push(name.to_string());
+                        }
+                    }
+                }
                 "ready" => {
                     self.devices = format!(
                         "Translation  {}     ·     Voice  {}",
@@ -326,6 +474,7 @@ impl App {
                         self.track = i
                     }
                     self.language = language_for(&info.audio[self.track]);
+                    (self.sub, self.external) = media::preferred(&info);
                     self.info = Some(info);
                     self.phase = "Original audio".into();
                     self.seek(0)?;
@@ -365,9 +514,13 @@ impl App {
         }
         let s = self.sound.as_mut().unwrap();
         let t = self.dub.as_ref().map(|d| &d.timeline);
+        if self.waiting && t.is_some_and(|t| !t.primed(self.position as u64, dur as u64)) {
+            s.pause(true);
+            return Ok(());
+        }
         while s.room() && !p.behind(self.position) {
             let before = p.submitted;
-            let Some(buf) = p.mix(t, dur, self.volume, self.mix)? else {
+            let Some(buf) = p.mix(t, dur, self.volume, [self.bg, self.mix, self.dublevel])? else {
                 break;
             };
             s.push(buf, p.submitted - before)?;
@@ -400,7 +553,7 @@ fn language_for(s: &str) -> usize {
 fn choose(owner: HWND, subs: bool) -> Option<PathBuf> {
     unsafe {
         let filter = wide(if subs {
-            "English subtitles\0*.srt;*.vtt;*.ass;*.ssa\0All files\0*.*\0"
+            "Subtitles\0*.srt;*.vtt;*.ass;*.ssa\0All files\0*.*\0"
         } else {
             "Video files\0*.mkv;*.mp4;*.m4v;*.ts;*.avi;*.webm;*.mov;*.wmv;*.flv;*.mpg;*.mpeg;*.m2ts\0All files\0*.*\0"
         });
@@ -446,19 +599,22 @@ fn menu(owner: HWND, items: &[String], current: usize) -> Option<usize> {
     }
 }
 impl App {
-    fn files(&self) -> Res<()> {
+    fn files(&mut self) -> Res<()> {
         let d = models::dir();
         let (model, parts) = models::size(&d);
         let items = [
             format!("Show location    ·    {} MB saved", model / 1000000),
             format!("Clear incomplete downloads    ·    {} MB", parts / 1000000),
             "Remove downloaded AI files…".to_owned(),
+            "Speech translation  ·  Whisper Small  ·  faster".to_owned(),
+            "Speech translation  ·  Whisper Medium  ·  recommended".to_owned(),
+            "Speech translation  ·  Large V3  ·  optional".to_owned(),
         ];
-        let Some(action) = menu(self.w, &items, usize::MAX) else {
+        let Some(action) = menu(self.w, &items, self.quality + 3) else {
             return Ok(());
         };
         if action == 0 {
-            note(self.w,&format!("{}\n\nThe AI files stay here for offline use. Generated audio stays in memory. The player removes unfinished downloads older than seven days in its default cache.",d.display()),"AI files",MB_OK|MB_ICONINFORMATION);
+            note(self.w,&format!("{}\n\nThe AI files stay here for offline use. Playback uses memory. Exports and OCR files stay under jobs. Old unfinished model downloads are cleared after seven days.",d.display()),"AI files",MB_OK|MB_ICONINFORMATION);
             if d.is_dir() {
                 let _ = command(
                     PathBuf::from(std::env::var_os("SystemRoot").unwrap_or("C:\\Windows".into()))
@@ -472,15 +628,37 @@ impl App {
         if self.dub.is_some() {
             note(
                 self.w,
-                "Stop the dub before clearing AI files.",
+                "Stop the dub before changing models.",
                 "AI files",
                 MB_OK,
             );
             return Ok(());
         }
+        if action >= 3 {
+            let id = action - 3;
+            if id >= models::ASR.len() {
+                return Ok(());
+            }
+            if !d.join(models::ASR[id]).is_file() {
+                note(
+                    self.w,
+                    if id == 2 {
+                        "Large V3 is optional. Run Setup.cmd --large to install it while online."
+                    } else {
+                        "Run Setup.cmd to install the selected translation model."
+                    },
+                    "AI files",
+                    MB_OK | MB_ICONINFORMATION,
+                );
+                return Ok(());
+            }
+            self.quality = id;
+            self.save();
+            return Ok(());
+        }
         let all = action == 2;
         let prompt = if all {
-            "Remove the downloaded AI files? Echo_DUB will download them again the next time you start a dub. Older versions using this folder will also lose access."
+            "Remove the downloaded AI files? Run Setup.cmd again before dubbing."
         } else {
             "Delete incomplete downloads? Any interrupted file will start over."
         };
@@ -565,11 +743,11 @@ impl App {
         use Act::*;
         self.dirty = true;
         self.last_move = Instant::now();
-        if self.dub.is_some() && matches!(a, Device | Audio | Language | Source) {
+        if self.dub.is_some() && matches!(a, Device | Audio | Language | Source | VoiceMode) {
             note(
                 self.w,
                 "Click Stop dub before changing voices, languages or devices.",
-                "Echo_DUB",
+                "Echo's Dub Lab",
                 MB_OK,
             );
             return Ok(());
@@ -583,14 +761,69 @@ impl App {
             Japanese => self.open(root().join("samples/Japanese.mkv")),
             Korean => self.open(root().join("samples/Korean.mkv")),
             Files => self.files()?,
+            Tools => self.tools()?,
+            Check => {
+                if self.dub.is_some() {
+                    return Err("Stop the dub before running System check.".into());
+                }
+                let mut cmd = self.console("--system-check");
+                match self.device {
+                    4 | 5 => {
+                        cmd.arg("--cuda");
+                        if self.device == 5 {
+                            cmd.arg("--cpu-separation");
+                        }
+                    }
+                    3 => {
+                        cmd.args(["--gpu", "--voice-gpu"]);
+                    }
+                    2 => {
+                        cmd.arg("--voice-gpu");
+                    }
+                    1 => {
+                        cmd.arg("--gpu");
+                    }
+                    _ => {}
+                }
+                if self.quality > 0 {
+                    cmd.arg(if self.quality == 1 {
+                        "--medium"
+                    } else {
+                        "--large"
+                    });
+                }
+                cmd.arg("--console").spawn().map_err(msg)?;
+            }
+            VoiceMode => {
+                if let Some(i) = menu(
+                    self.w,
+                    &[
+                        "English first  ·  transfer tone".into(),
+                        "Direct match  ·  original accent may carry over".into(),
+                        if self.check_live {
+                            "Live word checks  ·  On  ·  click to turn off".into()
+                        } else {
+                            "Live word checks  ·  Off  ·  click to turn on".into()
+                        },
+                    ],
+                    usize::from(self.direct),
+                ) {
+                    if i == 2 {
+                        self.check_live = !self.check_live;
+                    } else {
+                        self.direct = i == 1;
+                    }
+                    self.save()
+                }
+            }
             Help => {
-                note(self.w,"Open a local file, choose the audio track and language, then start the English dub. Select an English subtitle track to skip speech translation.\n\nGPU translation uses Vulkan. GPU voice uses DirectML when supported. CPU only is available if a driver fails.\n\nSpace   Play or pause\nLeft / Right   Seek 10 seconds\nUp / Down   Volume\nO   Open video\nD   Start or stop dub\nC   English captions\nF   Full screen\nEsc   Leave full screen\n\nEcho_DUB 2.0   ·   Rust   ·   GPL v3","Player help",MB_OK);
+                note(self.w,"Run Setup.cmd once. Open a local file, choose the audio track and language, then start the English dub. English subtitles lock the wording. Missing speech is checked against the soundtrack. The voice menu controls live word checks. They take extra time. Checked exports always run them.\n\nMaster controls overall level. BG is the background. Original controls source voices under the dub. Dub controls English speech.\n\nSelect NVIDIA CUDA after Setup for GPU acceleration. System check tests your selection. Choose NVIDIA CUDA with CPU separation to bypass cuDNN for Spleeter only. If a model switches, the playback bar lists CPU stages.\n\nEnglish source selects a subtitle track, on-screen English OCR or a subtitle file. Review / render checks each English take and the finished stereo mix. Quick render skips word checks. Check.txt lists warnings. Unclear.txt lists timestamps. English.srt follows the voice. Keep the player open during export.\n\nSpace   Play or pause\nLeft / Right   Seek 10 seconds\nUp / Down   Volume\nO   Open video\nD   Start or stop dub\nC   English captions\nF   Full screen\nEsc   Leave full screen\n\nEcho's Dub Lab 2.4.0   ·   Rust   ·   GPL v3","Player help",MB_OK);
             }
             Details => {
                 note(
                     self.w,
                     &self.details,
-                    "Echo_DUB diagnostics",
+                    "Echo's Dub Lab diagnostics",
                     MB_OK | MB_ICONINFORMATION,
                 );
             }
@@ -599,6 +832,8 @@ impl App {
             Forward => self.seek(self.position + 10000)?,
             Seek => self.seek((self.dur() as f64 * f) as usize)?,
             Volume => self.volume = f.clamp(0., 1.),
+            Background => self.bg = f.clamp(0., 1.),
+            DubLevel => self.dublevel = f.clamp(0., 1.),
             Mix => self.mix = f.clamp(0., 1.),
             Captions => self.cc = !self.cc,
             Full => self.fullscreen(),
@@ -610,7 +845,9 @@ impl App {
                         "CPU only".into(),
                         "GPU translation  ·  CPU voice".into(),
                         "CPU translation  ·  GPU voice".into(),
-                        "GPU translation  ·  GPU voice".into(),
+                        "Vulkan translation  ·  DirectML voice".into(),
+                        "NVIDIA CUDA  ·  automatic plan recovery".into(),
+                        "NVIDIA CUDA  ·  CPU separation".into(),
                     ],
                     self.device,
                 ) {
@@ -638,11 +875,14 @@ impl App {
                     opts.extend(
                         info.subtitles
                             .iter()
-                            .map(|(_, s)| format!("Use English text  ·  {s}")),
+                            .map(|(_, s)| format!("Use text  ·  {s}")),
                     );
-                    opts.push("Open an English subtitle file…".into());
+                    opts.push("Read on-screen English (OCR)…".into());
+                    opts.push("Open a subtitle file…".into());
                     let active = if !self.external.is_empty() {
                         opts.len() - 1
+                    } else if self.sub == -2 {
+                        opts.len() - 2
                     } else {
                         info.subtitles
                             .iter()
@@ -658,7 +898,9 @@ impl App {
                             }
                         } else {
                             self.external.clear();
-                            self.sub = if i == 0 {
+                            self.sub = if i + 2 == opts.len() {
+                                -2
+                            } else if i == 0 {
                                 -1
                             } else {
                                 info.subtitles[i - 1].0 as i64
@@ -716,7 +958,11 @@ impl App {
                 self.hover = self.hit(x, y).map(|z| z.1);
                 self.dirty |= self.hover != old || hidden;
                 if k & 1 != 0 {
-                    if let Some(Zone(r, a @ (Act::Volume | Act::Mix))) = self.hit(x, y) {
+                    if let Some(Zone(
+                        r,
+                        a @ (Act::Volume | Act::Mix | Act::Background | Act::DubLevel),
+                    )) = self.hit(x, y)
+                    {
                         action = Some((*a, (x - r.left) as f64 / (r.right - r.left).max(1) as f64))
                     }
                 }
@@ -781,7 +1027,7 @@ unsafe extern "system" fn wndproc(w: HWND, m: u32, k: usize, l: isize) -> isize 
     match m {
         WM_GETMINMAXINFO => {
             let p = &mut *(l as *mut MINMAXINFO);
-            p.ptMinTrackSize = POINT { x: 904, y: 554 };
+            p.ptMinTrackSize = POINT { x: 944, y: 554 };
             return 0;
         }
         WM_DESTROY => {
@@ -808,12 +1054,12 @@ pub fn run(path: Option<PathBuf>) -> Res<()> {
         if RegisterClassW(&wc) == 0 {
             return Err(msg(io::Error::last_os_error()));
         }
-        let width = (GetSystemMetrics(SM_CXSCREEN) - 96).clamp(904, 1190);
+        let width = (GetSystemMetrics(SM_CXSCREEN) - 96).clamp(944, 1190);
         let height = (GetSystemMetrics(SM_CYSCREEN) - 106).clamp(554, 842);
         let w = CreateWindowExW(
             0,
             name.as_ptr(),
-            wide("Echo_DUB").as_ptr(),
+            wide("Echo's Dub Lab").as_ptr(),
             WS_OVERLAPPEDWINDOW,
             CW_USEDEFAULT,
             CW_USEDEFAULT,

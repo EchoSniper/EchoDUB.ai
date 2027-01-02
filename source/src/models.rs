@@ -11,28 +11,8 @@ use std::{
 fn list() -> Vec<Value> {
     serde_json::from_str(include_str!("../models.json")).unwrap()
 }
-fn defaults() -> [PathBuf; 2] {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(root);
-    [base.join("Echo_DUB/models"), base.join("LumaDub/models")]
-}
 pub fn dir() -> PathBuf {
-    for k in ["ECHO_DUB_MODELS", "LUMADUB_MODELS"] {
-        if let Some(v) = std::env::var_os(k).filter(|s| !s.is_empty()) {
-            return PathBuf::from(v);
-        }
-    }
-    let local = root().join("models");
-    if local.is_dir() {
-        return local;
-    }
-    let [a, b] = defaults();
-    if size(&b).0 > size(&a).0 {
-        b
-    } else {
-        a
-    }
+    root().join("models")
 }
 fn link(p: &Path) -> bool {
     let Ok(m) = fs::symlink_metadata(p) else {
@@ -48,7 +28,7 @@ fn link(p: &Path) -> bool {
         m.is_symlink()
     }
 }
-fn safe(p: &Path) -> bool {
+pub fn safe(p: &Path) -> bool {
     !p.ancestors().take(4).any(link)
 }
 fn entries(d: &Path) -> Vec<(PathBuf, bool, fs::Metadata)> {
@@ -104,11 +84,9 @@ pub fn clear(d: &Path, all: bool, stale: bool) -> Res<u64> {
 }
 pub fn prune() {
     let d = dir();
-    if defaults().contains(&d) {
-        let _ = clear(&d, false, true);
-    }
+    let _ = clear(&d, false, true);
 }
-fn valid(path: &Path, size: u64, hash: &str) -> Res<bool> {
+pub fn valid(path: &Path, size: u64, hash: &str) -> Res<bool> {
     if path.metadata().map(|m| m.len() != size).unwrap_or(true) {
         return Ok(false);
     }
@@ -124,7 +102,7 @@ fn valid(path: &Path, size: u64, hash: &str) -> Res<bool> {
     }
     Ok(format!("{:x}", sha.finalize()) == hash)
 }
-fn fetch(part: &Path, url: &str, size: u64, report: impl Fn(u64)) -> Res<()> {
+pub fn fetch(part: &Path, url: &str, size: u64, report: impl Fn(u64)) -> Res<()> {
     #[cfg(windows)]
     let curl = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or("C:\\Windows".into()))
         .join("System32/curl.exe");
@@ -202,14 +180,19 @@ fn fetch(part: &Path, url: &str, size: u64, report: impl Fn(u64)) -> Res<()> {
     }
     Err("Unable to download AI files.".into())
 }
-fn needed(speech: bool) -> Vec<Value> {
+pub const ASR: [&str; 3] = [
+    "ggml-small-q5_1.bin",
+    "ggml-medium-q5_0.bin",
+    "ggml-large-v3-q5_0.bin",
+];
+fn needed(speech: bool, quality: usize) -> Vec<Value> {
     // Older caches include optional codec metadata and the streaming decoder.
     // Keep those in the maintenance whitelist but never require a fresh download.
     list()
         .into_iter()
         .filter(|v| {
             let file = v["file"].as_str().unwrap();
-            (speech || file != "ggml-small-q5_1.bin")
+            (!ASR.contains(&file) || speech && file == ASR[quality])
                 && !file.ends_with("codec_browser_onnx_meta.json")
                 && !file.ends_with("moss_audio_tokenizer_decode_step.onnx")
         })
@@ -217,19 +200,54 @@ fn needed(speech: bool) -> Vec<Value> {
 }
 #[test]
 fn subtitle_mode_skips_whisper() {
-    assert_eq!(needed(false).len(), 13);
-    assert_eq!(needed(true).len(), 14);
-    assert!(!needed(false)
+    assert_eq!(needed(false, 0).len(), 19);
+    assert_eq!(needed(true, 0).len(), 20);
+    for (id, name) in ASR.iter().enumerate() {
+        assert_eq!(
+            needed(true, id)
+                .iter()
+                .filter_map(|i| i["file"].as_str())
+                .filter(|f| f.ends_with(".bin"))
+                .collect::<Vec<_>>(),
+            vec![*name]
+        );
+        assert_eq!(needed(false, id).len(), 19);
+    }
+    assert!(!needed(false, 0)
         .iter()
         .any(|v| v["file"] == "ggml-small-q5_1.bin"));
 }
-pub fn ensure(speech: bool) -> Res<PathBuf> {
+pub fn verify(speech: bool, quality: usize) -> Res<PathBuf> {
+    prepare(speech, false, quality)
+}
+pub fn setup(quality: usize) -> Res<()> {
+    println!("Checking all models for offline playback. Keep this window open.");
+    prepare(true, true, quality)?;
+    println!("Verified. Open Echo's Dub Lab.exe. Playback can now run offline.");
+    Ok(())
+}
+fn prepare(speech: bool, online: bool, quality: usize) -> Res<PathBuf> {
     let d = dir();
-    let items = needed(speech);
+    let mut items = needed(speech, quality);
+    // A single online pass provisions Small as the quick option alongside
+    // the preferred recognizer. Offline loads verify exactly what they use.
+    if online && quality > 0 {
+        items.extend(list().into_iter().filter(|v| v["file"] == ASR[0]));
+    }
     let total: u64 = items.iter().map(|v| v["size"].as_u64().unwrap()).sum();
     let mut done = 0;
     let show = |text: &str, done: u64| {
-        send(json!({"event":"download","text":text,"done":done,"total":total}))
+        if online {
+            print!(
+                "\r{text:<24} {:>5.1}%    {} / {} MB   ",
+                100. * done as f64 / total as f64,
+                done / 1000000,
+                total / 1000000
+            );
+            let _ = io::stdout().flush();
+        } else {
+            send(json!({"event":"download","text":text,"done":done,"total":total}))
+        }
     };
     for item in items {
         let name = item["file"].as_str().unwrap();
@@ -238,16 +256,31 @@ pub fn ensure(speech: bool) -> Res<PathBuf> {
         let size = item["size"].as_u64().unwrap();
         let hash = item["sha256"].as_str().unwrap();
         show("Checking AI files", done);
+        if !safe(&path) {
+            return Err("Cannot use a linked model path".into());
+        }
         if !valid(&path, size, hash)? {
             if !safe(&path) || !safe(&part) {
                 return Err("Cannot write through a model folder shortcut or junction.".into());
             }
             fs::create_dir_all(path.parent().unwrap()).map_err(msg)?;
             if !valid(&part, size, hash)? {
-                show("Downloading AI files", done);
-                fetch(&part, item["url"].as_str().unwrap(), size, |n| {
-                    show("Downloading AI files", done + n)
-                })?;
+                if name == "MOSS-Audio-Tokenizer-Nano-ONNX/moss_audio_tokenizer_decode_full.onnx" {
+                    fs::write(
+                        &part,
+                        include_bytes!("../assets/moss_audio_tokenizer_decode_full.onnx"),
+                    )
+                    .map_err(msg)?;
+                } else if !online {
+                    return Err(format!(
+                        "Missing or changed AI file {name}. Run Setup.cmd online to repair it."
+                    ));
+                } else {
+                    show("Downloading AI files", done);
+                    fetch(&part, item["url"].as_str().unwrap(), size, |n| {
+                        show("Downloading AI files", done + n)
+                    })?;
+                }
                 if !valid(&part, size, hash)? {
                     let _ = fs::remove_file(&part);
                     return Err(format!(
@@ -260,6 +293,9 @@ pub fn ensure(speech: bool) -> Res<PathBuf> {
         done += size
     }
     show("AI files ready", total);
+    if online {
+        println!();
+    }
     Ok(d)
 }
 #[test]

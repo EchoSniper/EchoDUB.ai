@@ -69,10 +69,10 @@ impl DoubleArray {
 
             node_pos ^= unit.offset();
             if unit.has_leaf() {
-                if let Some(value_unit) = self.units.get(node_pos).copied()
-            {
-                results.push((value_unit.value(), index + 1));
-            }}
+                if let Some(value_unit) = self.units.get(node_pos).copied() {
+                    results.push((value_unit.value(), index + 1));
+                }
+            }
         }
 
         results

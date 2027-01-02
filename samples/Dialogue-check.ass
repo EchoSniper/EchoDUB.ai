@@ -1,0 +1,18 @@
+[Script Info]
+ScriptType: v4.00+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.00,0:00:03.00,Signs,,0,0,0,,Cafe
+Dialogue: 0,0:00:01.00,0:00:02.50,Default,AKI,0,0,0,,{\i1}Hello!
+Dialogue: 0,0:00:05.00,0:00:07.80,Default,MIN,0,0,0,,{\i1}It is a very nice day.
+Dialogue: 0,0:00:09.00,0:00:11.45,Default,AKI,0,0,0,,{\i1}Shall we go for a walk?
+Dialogue: 0,0:00:13.90,0:00:16.70,Default,MIN,0,0,0,,{\i1}It is a very nice day.
+Dialogue: 0,0:00:19.00,0:00:21.80,Default,AKI,0,0,0,,{\i1}It is a very nice day.
+Dialogue: 0,0:00:24.00,0:00:26.45,Default,MIN,0,0,0,,{\i1}Shall we go for a walk?
+Dialogue: 0,0:00:28.80,0:00:31.25,Default,AKI,0,0,0,,{\i1}Shall we go for a walk?
+Dialogue: 0,0:00:33.00,0:00:35.80,Default,AKI,0,0,0,,{\i1}It is a very nice day.
+Dialogue: 0,0:00:33.10,0:00:34.22,Default,MIN,0,0,0,,{\i1}Hey!
+Dialogue: 0,0:00:39.00,0:00:41.80,Default,MIN,0,0,0,,{\i1}It is a very nice day.
+Dialogue: 0,0:00:44.00,0:00:46.80,Default,AKI,0,0,0,,{\i1}It is a very nice day.
+Dialogue: 0,0:00:53.00,0:00:55.45,Default,MIN,0,0,0,,{\i1}Shall we go for a walk?
+Dialogue: 0,0:01:05.50,0:01:07.00,Default,AKI,0,0,0,,{\i1}Hello!

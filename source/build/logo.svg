@@ -1,6 +1,8 @@
-<svg width="256" height="256" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-<rect x="0" y="0" width="256" height="256" rx="68" fill="#85efcd"/>
-<path d="M118 47 Q113 44 113 53 V203 Q113 212 121 207 L224 136 Q232 128 223 121Z" fill="#11231f"/>
-<rect x="71" y="67" width="22" height="122" rx="11" fill="#11231f"/>
-<rect x="31" y="97" width="21" height="62" rx="10" fill="#11231f"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<defs>
+<linearGradient id="g" x2="1" y2="0.84"><stop stop-color="#407fff"/><stop offset=".52" stop-color="#6359ee"/><stop offset="1" stop-color="#9744f1"/></linearGradient>
+</defs>
+<rect x="6" y="6" width="244" height="244" fill="url(#g)" rx="67"/>
+<path d="M52 113v30 M84 80v96 M116 53v150" stroke="white" stroke-linecap="round" stroke-width="17"/>
+<path d="M142 83q0-15 13-7l61 43q12 9 0 18l-61 43q-13 8-13-7Z" fill="white"/>
 </svg>

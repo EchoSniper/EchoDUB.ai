@@ -11,5 +11,5 @@ cl.exe /nologo /O2 /LD /TC /std:c11 /MT /Fo"..\target\ort_bridge.obj" ort_bridge
 popd
 cargo build --locked --release --target x86_64-pc-windows-msvc || exit /b 1
 copy /y "target\x86_64-pc-windows-msvc\release\echo_engine.exe" "..\native\EchoEngine.exe" >nul || exit /b 1
-copy /y "target\x86_64-pc-windows-msvc\release\echo_dub.exe" "..\Echo_DUB.exe" >nul || exit /b 1
-echo Built Echo_DUB and its engine.
+copy /y "target\x86_64-pc-windows-msvc\release\echo_dub.exe" "..\Echo's Dub Lab.exe" >nul || exit /b 1
+echo Built Echo's Dub Lab and its engine.
